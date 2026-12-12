@@ -12510,8 +12510,18 @@ local function refreshEndScreen(state, match)
 		endWave.Text = string.format("REACHED WAVE %d", wave)
 	end
 	if endBest then
-		local best = math.floor(tonumber(match.endlessBest) or tonumber(state.bestWave) or 0)
-		endBest.Text = string.format("BEST WAVE %d", best)
+		-- Show the saved best for this map: the endless best on an endless run,
+		-- otherwise the designed-match best. The global best is the fallback.
+		local mapId = match.mapId
+		local best
+		if match.endless and type(state.endlessBests) == "table" and mapId then
+			best = tonumber(state.endlessBests[mapId])
+		end
+		if not best and type(state.mapBests) == "table" and mapId then
+			best = tonumber(state.mapBests[mapId])
+		end
+		best = math.floor(best or tonumber(state.bestWave) or 0)
+		endBest.Text = string.format(match.endless and "BEST ENDLESS %d" or "BEST WAVE %d", best)
 	end
 	if endNote then
 		local modifier = type(match.modifier) == "table" and tostring(match.modifier.name or "") or ""
