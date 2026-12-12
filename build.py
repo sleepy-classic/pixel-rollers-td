@@ -1,452 +1,294 @@
 #!/usr/bin/env python3
 """
-build.py — assemble PixelRollersTD.rbxlx from good.rbxlx + src/
+build.py - build PixelRollersTD.rbxlx with Rojo.
 
-The baseplate file `good.rbxlx` is a real Roblox place. This script never writes
-XML from scratch: it opens that file, injects the script tree from `src/`, sets
-the Workspace / Lighting / StarterPlayer properties the game needs, and writes
-one playable place file.
+This is a thin wrapper around `rojo build`. Rojo writes the place file, so the
+output is a real Roblox place. Nothing here writes XML by hand.
 
 Usage:
-    python3 build.py                 # build PixelRollersTD.rbxlx
-    python3 build.py --check         # only verify the inputs and the script tree
-    python3 build.py --out out.rbxlx --base good.rbxlx --src src
+    python3 build.py                  # build PixelRollersTD.rbxlx and .rbxl
+    python3 build.py --check          # build to a temp file and verify only
+    python3 build.py --out out.rbxlx  # write somewhere else
 
-No external packages: only the Python 3 standard library.
+Needs `tools/rojo` (Rojo 7.7.1, Linux x86_64) or `rojo` on PATH.
+The project that maps src/ to services is default.project.json.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
-import re
+import stat
+import subprocess
 import sys
-import uuid
+import tempfile
 import xml.etree.ElementTree as ET
 
-DEFAULT_BASE = "good.rbxlx"
-DEFAULT_OUT = "PixelRollersTD.rbxlx"
-DEFAULT_SRC = "src"
+PROJECT = "default.project.json"
+OUT_XML = "PixelRollersTD.rbxlx"
+OUT_BIN = "PixelRollersTD.rbxl"
+SRC = "src"
+ROJO_VERSION = "7.7.1"
 
-# src/<folder>/...  ->  (service class in the place, optional child container)
-SERVICE_MAP = {
-    "ReplicatedStorage": ("ReplicatedStorage", None),
-    "ServerScriptService": ("ServerScriptService", None),
-    "ServerStorage": ("ServerStorage", None),
-    "StarterPlayerScripts": ("StarterPlayer", "StarterPlayerScripts"),
-    "StarterCharacterScripts": ("StarterPlayer", "StarterCharacterScripts"),
-    "StarterGui": ("StarterGui", None),
-}
+SERVICES = (
+    "Workspace",
+    "Lighting",
+    "ReplicatedStorage",
+    "ServerScriptService",
+    "ServerStorage",
+    "StarterPlayer",
+    "StarterGui",
+)
 
-# Lighting values the game ships with. Bright, warm, pixel-friendly.
-LIGHTING = {
-    "Brightness": ("float", "2.4"),
-    "TimeOfDay": ("string", "15:30:00"),
-    "Ambient": ("color3", (0.235, 0.235, 0.278)),
-    "OutdoorAmbient": ("color3", (0.373, 0.376, 0.451)),
-    "FogColor": ("color3", (0.749, 0.784, 0.878)),
-    "FogStart": ("float", "400"),
-    "FogEnd": ("float", "2600"),
-    "EnvironmentDiffuseScale": ("float", "0.45"),
-    "EnvironmentSpecularScale": ("float", "0.6"),
-    "GlobalShadows": ("bool", "true"),
-    "ShadowSoftness": ("float", "0.15"),
-    "ExposureCompensation": ("float", "0.1"),
-    "Technology": ("token", "3"),  # Future
-}
+SCRIPT_CLASSES = ("Script", "LocalScript", "ModuleScript")
 
-WORKSPACE = {
-    "Gravity": ("float", "196.199997"),
-    "FallenPartsDestroyHeight": ("float", "-300"),
-    "StreamingEnabled": ("bool", "false"),
-}
-
-STARTER_PLAYER = {
-    "CharacterWalkSpeed": ("float", "0"),
-    "EnableMouseLockOption": ("bool", "false"),
-    "CameraMinZoomDistance": ("float", "6"),
-    "CameraMaxZoomDistance": ("float", "140"),
-}
-
-# Player spawn sits outside every map slot so the frozen avatar never blocks a
-# build pad. All three maps live in the +X / +Z area of the baseplate.
-SPAWN_POSITION = (0.0, 1.0, -980.0)
-
-SCRIPT_SUFFIXES = (
+# File suffix in src/ -> Roblox script class.
+SUFFIXES = (
     (".server.lua", "Script"),
     (".client.lua", "LocalScript"),
     (".lua", "ModuleScript"),
 )
 
+# Folder name in src/ -> service class in the place.
+SERVICE_FOLDERS = {
+    "ReplicatedStorage": "ReplicatedStorage",
+    "ServerScriptService": "ServerScriptService",
+    "ServerStorage": "ServerStorage",
+    "StarterPlayerScripts": "StarterPlayer",
+    "StarterGui": "StarterGui",
+}
+
 
 # --------------------------------------------------------------------------- #
-# XML helpers
+# Rojo
+# --------------------------------------------------------------------------- #
+def find_rojo(explicit: str | None) -> str:
+    candidates = []
+    if explicit:
+        candidates.append(explicit)
+    candidates.append(os.path.join("tools", "rojo"))
+    candidates.append(os.path.expanduser("~/.local/bin/rojo"))
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            mode = os.stat(candidate).st_mode
+            if not mode & stat.S_IXUSR:
+                os.chmod(candidate, mode | stat.S_IXUSR)
+            return candidate
+    found = os.environ.get("ROJO")
+    if found and os.path.isfile(found):
+        return found
+    print(
+        "ERROR: rojo not found. Put the Rojo binary at tools/rojo, or run:\n"
+        "  curl -L -o /tmp/rojo.zip https://github.com/rojo-rbx/rojo/releases/download/"
+        f"v{ROJO_VERSION}/rojo-{ROJO_VERSION}-linux-x86_64.zip\n"
+        "  unzip -o /tmp/rojo.zip -d tools && chmod +x tools/rojo",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
+
+def rojo_build(rojo: str, project: str, output: str) -> None:
+    if os.path.exists(output):
+        os.remove(output)
+    command = [rojo, "build", project, "-o", output]
+    print("$ " + " ".join(command))
+    result = subprocess.run(command)
+    if result.returncode != 0:
+        print(f"ERROR: rojo build failed with exit code {result.returncode}", file=sys.stderr)
+        raise SystemExit(3)
+    if not os.path.isfile(output):
+        print("ERROR: rojo did not write " + output, file=sys.stderr)
+        raise SystemExit(3)
+
+
+# --------------------------------------------------------------------------- #
+# Read the source tree and the place that Rojo wrote
 # --------------------------------------------------------------------------- #
 def local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def find_service(root: ET.Element, class_name: str) -> ET.Element | None:
-    for child in root:
-        if local_name(child.tag) == "Item" and child.get("class") == class_name:
-            return child
-    return None
-
-
-def child_item(parent: ET.Element, class_name: str, name: str) -> ET.Element | None:
+def child_items(parent: ET.Element) -> list[ET.Element]:
+    found = []
     for child in parent:
-        if local_name(child.tag) == "Item" and child.get("class") == class_name:
-            props = child.find("Properties")
-            if props is not None and property_text(props, "Name") == name:
-                return child
-    return None
+        tag = getattr(child, "tag", None)
+        if isinstance(tag, str) and local_name(tag) == "Item":
+            found.append(child)
+    return found
 
 
-def properties_of(item: ET.Element) -> ET.Element:
+def prop_text(item: ET.Element, name: str) -> str | None:
     props = item.find("Properties")
     if props is None:
-        props = ET.SubElement(item, "Properties")
-    return props
-
-
-def property_text(props: ET.Element, name: str) -> str | None:
+        return None
     for prop in props:
         if prop.get("name") == name:
-            return prop.text or ""
+            return "".join((child.text or "") for child in prop) if len(prop) else (prop.text or "")
     return None
 
 
-def set_property(props: ET.Element, tag: str, name: str, value: str) -> None:
-    """Set one property in place, keeping the baseplate's own element order."""
-    for prop in props:
-        if prop.get("name") == name:
-            prop.text = value
-            return
-    prop = ET.SubElement(props, tag)
-    prop.set("name", name)
-    prop.text = value
-
-
-def set_color(props: ET.Element, name: str, rgb: tuple[float, float, float]) -> None:
-    holder = None
-    for prop in props:
-        if prop.get("name") == name:
-            holder = prop
-            break
-    if holder is None:
-        holder = ET.SubElement(props, "Color3")
-        holder.set("name", name)
-    for tag, value in zip(("R", "G", "B"), rgb):
-        node = holder.find(tag)
-        if node is None:
-            node = ET.SubElement(holder, tag)
-        node.text = repr(float(value))
-
-
-def apply_settings(item: ET.Element, settings: dict) -> None:
-    props = properties_of(item)
-    for name, (tag, value) in settings.items():
-        if tag == "color3":
-            set_color(props, name, value)
-        else:
-            set_property(props, tag, name, value)
-
-
-def new_folder(name: str) -> ET.Element:
-    item = ET.Element("Item")
-    item.set("class", "Folder")
-    item.set("referent", "RBX" + uuid.uuid4().hex.upper())
-    props = ET.SubElement(item, "Properties")
-    set_property(props, "string", "Name", name)
-    return item
-
-
-# --------------------------------------------------------------------------- #
-# Source tree
-# --------------------------------------------------------------------------- #
-class ScriptEntry:
-    def __init__(self, path: str, name: str, class_name: str, source: str, marker: str):
-        self.path = path
-        self.name = name
-        self.class_name = class_name
-        self.source = source
-        self.marker = marker
-
-
-def read_scripts(src_root: str) -> list[ScriptEntry]:
-    entries: list[ScriptEntry] = []
+def expected_scripts(src_root: str) -> dict[tuple[str, str], tuple[str, str]]:
+    """(service, path inside service) -> (script class, exact source text)."""
+    table: dict[tuple[str, str], tuple[str, str]] = {}
     for directory, _dirs, files in os.walk(src_root):
-        for filename in sorted(files):
+        for filename in files:
             if not filename.endswith(".lua"):
                 continue
-            path = os.path.join(directory, filename)
+            relative = os.path.relpath(os.path.join(directory, filename), src_root).split(os.sep)
+            service = SERVICE_FOLDERS.get(relative[0])
+            if service is None:
+                continue
             class_name = None
             name = None
-            for suffix, kind in SCRIPT_SUFFIXES:
+            for suffix, kind in SUFFIXES:
                 if filename.endswith(suffix):
                     class_name = kind
                     name = filename[: -len(suffix)]
                     break
             if class_name is None:
                 continue
-            with open(path, "r", encoding="utf-8") as handle:
+            with open(os.path.join(directory, filename), "r", encoding="utf-8") as handle:
                 source = handle.read()
-            if not source.strip():
-                raise SystemExit(f"empty script: {path}")
-            marker = f"__PRTD_SOURCE_{len(entries)}__"
-            entries.append(ScriptEntry(path, name, class_name, source, marker))
-    return entries
+            path = "/".join(relative[1:-1] + [name])
+            table[(service, path)] = (class_name, source)
+    return table
 
 
-def build_items(service_root: str, entries: list[ScriptEntry]) -> tuple[dict[str, list[ET.Element]], int]:
-    """Turn src/<service>/... into rbxlx Items, grouped per service class."""
-    grouped: dict[str, list[ET.Element]] = {}
-    seen = 0
-
-    for directory, _dirs, files in os.walk(service_root):
-        relative = os.path.relpath(directory, service_root)
-        parts = [] if relative == "." else relative.split(os.sep)
-        if not parts:
-            continue
-        top = parts[0]
-        if top not in SERVICE_MAP:
-            print(f"  note: skipping unknown src folder '{top}'")
-            continue
-        service_class = SERVICE_MAP[top][0]
-        container_name = SERVICE_MAP[top][1]
-        bucket = grouped.setdefault(service_class, [])
-
-        # Walk the folder chain under this service, reusing created folders by
-        # name so sibling files land in the same node.
-        node_list = bucket
-        for index, part in enumerate(parts[1:], start=1):
-            existing = None
-            for candidate in node_list:
-                if candidate.get("class") == "Folder" and property_text(properties_of(candidate), "Name") == part:
-                    existing = candidate
-                    break
-            if existing is None:
-                existing = new_folder(part)
-                node_list.append(existing)
-            node_list = existing
-
-    # Second pass: place the script files (sorted for a stable output).
-    for entry in entries:
-        relative = os.path.relpath(entry.path, service_root)
-        parts = relative.split(os.sep)
-        top = parts[0]
-        if top not in SERVICE_MAP:
-            continue
-        service_class = SERVICE_MAP[top][0]
-        bucket = grouped[service_class]
-
-        node_list = bucket
-        for part in parts[1:-1]:
-            existing = None
-            for candidate in node_list:
-                if candidate.get("class") == "Folder" and property_text(properties_of(candidate), "Name") == part:
-                    existing = candidate
-                    break
-            if existing is None:
-                existing = new_folder(part)
-                node_list.append(existing)
-            node_list = existing
-
-        item = ET.Element("Item")
-        item.set("class", entry.class_name)
-        item.set("referent", "RBX" + uuid.uuid4().hex.upper())
-        props = ET.SubElement(item, "Properties")
-        set_property(props, "string", "Name", entry.name)
-        if entry.class_name in ("Script", "LocalScript"):
-            set_property(props, "bool", "Enabled", "true")
-        set_property(props, "ProtectedString", "Source", entry.marker)
-        node_list.append(item)
-        seen += 1
-
-    return grouped, seen
-
-
-def attach(service_item: ET.Element, items: list[ET.Element], container: str | None) -> None:
-    """Insert generated items under a service, or under a child container."""
-    target = service_item
-    if container:
-        existing = child_item(service_item, "Folder", container)
-        if existing is None:
-            # Service-level containers (StarterPlayerScripts) are not Folders.
-            for child in service_item:
-                if local_name(child.tag) == "Item" and child.get("class") == container:
-                    existing = child
-                    break
-        if existing is None:
-            existing = find_service(service_item, container)
-        if existing is None:
-            raise SystemExit(f"baseplate is missing container {container}")
-        target = existing
-
-    # Insert before the first child <Item>? Order does not matter to Roblox, but
-    # appending keeps the baseplate's Properties block first.
-    for item in items:
-        target.append(item)
-
-
-# --------------------------------------------------------------------------- #
-# Main build
-# --------------------------------------------------------------------------- #
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Build the Pixel Rollers TD place file.")
-    parser.add_argument("--base", default=DEFAULT_BASE, help="baseplate .rbxlx (input)")
-    parser.add_argument("--out", default=DEFAULT_OUT, help="place file to write")
-    parser.add_argument("--src", default=DEFAULT_SRC, help="Rojo-style source folder")
-    parser.add_argument("--check", action="store_true", help="validate inputs without writing")
-    args = parser.parse_args()
-
-    if not os.path.isfile(args.base):
-        print(f"ERROR: baseplate not found: {args.base}", file=sys.stderr)
-        return 2
-    if not os.path.isdir(args.src):
-        print(f"ERROR: source folder not found: {args.src}", file=sys.stderr)
-        return 2
-
-    print(f"reading baseplate {args.base} ({os.path.getsize(args.base)} bytes)")
-    with open(args.base, "r", encoding="utf-8") as handle:
-        base_text = handle.read()
-
+def built_scripts(path: str) -> tuple[dict[tuple[str, str], tuple[str, str]], list[str]]:
     try:
-        tree = ET.parse(args.base)
-    except ET.ParseError as error:
-        print(f"ERROR: baseplate is not valid XML: {error}", file=sys.stderr)
-        return 2
-
-    root = tree.getroot()
-    if local_name(root.tag) != "roblox":
-        print("ERROR: baseplate root is not <roblox>", file=sys.stderr)
-        return 2
-
-    entries = read_scripts(args.src)
-    if not entries:
-        print("ERROR: no Lua scripts found under " + args.src, file=sys.stderr)
-        return 2
-
-    grouped, placed = build_items(args.src, entries)
-    total_source = sum(len(entry.source) for entry in entries)
-    print(f"found {len(entries)} scripts ({total_source} bytes of Luau)")
-
-    # Attach to the services that already exist in the baseplate.
-    for service_class, items in grouped.items():
-        service_item = find_service(root, service_class)
-        if service_item is None:
-            print(f"ERROR: baseplate has no {service_class}", file=sys.stderr)
-            return 2
-        container = None
-        for name, (cls, child) in SERVICE_MAP.items():
-            if cls == service_class:
-                container = child
-                break
-        attach(service_item, items, container)
-        print(f"  {service_class}: {len(items)} item(s)")
-
-    # ----------------------------------------------------------- properties --
-    lighting = find_service(root, "Lighting")
-    if lighting is None:
-        print("ERROR: baseplate has no Lighting", file=sys.stderr)
-        return 2
-    apply_settings(lighting, LIGHTING)
-
-    workspace = find_service(root, "Workspace")
-    if workspace is not None:
-        apply_settings(workspace, WORKSPACE)
-
-    starter_player = find_service(root, "StarterPlayer")
-    if starter_player is not None:
-        apply_settings(starter_player, STARTER_PLAYER)
-
-    # Move the spawn outside every map slot.
-    for child in list(workspace) if workspace is not None else []:
-        if local_name(child.tag) == "Item" and child.get("class") == "SpawnLocation":
-            props = properties_of(child)
-            for prop in props:
-                if prop.get("name") == "CFrame":
-                    for tag, value in zip(("X", "Y", "Z"), SPAWN_POSITION):
-                        node = prop.find(tag)
-                        if node is None:
-                            node = ET.SubElement(prop, tag)
-                        node.text = repr(float(value))
-
-    # A RootPart anchor for maps + effects that the server builds at runtime.
-    if workspace is not None and find_service(workspace, "Folder") is None:
-        folder = new_folder("PixelRollersTD_Maps")
-        workspace.append(folder)
-
-    # ------------------------------------------------------------- serialize --
-    try:
-        ET.indent(tree, space="\t")
-    except AttributeError:
-        pass  # Python < 3.9 still produces valid (compact) XML
-
-    serialized = ET.tostring(root, encoding="unicode")
-
-    # Keep the baseplate's exact <roblox ...> header (ET would rewrite the
-    # schema attribute names with an ns0: prefix).
-    header_match = re.match(r"\s*<roblox[^>]*>", base_text)
-    generated_end = serialized.find(">")
-    if header_match and generated_end != -1:
-        serialized = header_match.group(0).strip() + serialized[generated_end + 1 :]
-
-    # Put each Luau source back as CDATA so the file stays readable and every
-    # quote / angle bracket in the code is safe.
-    for entry in entries:
-        placeholder = f'<ProtectedString name="Source">{entry.marker}</ProtectedString>'
-        if placeholder not in serialized:
-            print(f"ERROR: could not inject source for {entry.path}", file=sys.stderr)
-            return 3
-        cdata = "<![CDATA[" + entry.source.replace("]]>", "]]]]><![CDATA[>") + "]]>"
-        serialized = serialized.replace(placeholder, '<ProtectedString name="Source">' + cdata + "</ProtectedString>")
-
-    output = '<?xml version="1.0" encoding="utf-8"?>\n' + serialized + "\n"
-
-    # ------------------------------------------------------------- validate --
-    try:
-        parsed = ET.fromstring(output.encode("utf-8"))
+        root = ET.parse(path).getroot()
     except ET.ParseError as error:
         print(f"ERROR: output is not valid XML: {error}", file=sys.stderr)
-        return 3
+        raise SystemExit(4)
 
-    script_count = 0
-    source_bytes = 0
-    for item in parsed.iter():
-        if local_name(item.tag) != "Item":
-            continue
-        if item.get("class") not in ("Script", "LocalScript", "ModuleScript"):
-            continue
-        props = item.find("Properties")
-        source = property_text(props, "Source") if props is not None else None
-        if not source:
-            print(f"ERROR: script without source: {property_text(props, 'Name')}", file=sys.stderr)
-            return 3
-        script_count += 1
-        source_bytes += len(source)
+    if local_name(root.tag) != "roblox":
+        print("ERROR: output root is not <roblox>", file=sys.stderr)
+        raise SystemExit(4)
 
-    if script_count != len(entries):
-        print(f"ERROR: expected {len(entries)} scripts, found {script_count}", file=sys.stderr)
-        return 3
+    services = [item.get("class") for item in child_items(root)]
+    missing = [name for name in SERVICES if name not in services]
+    if missing:
+        print("ERROR: output is missing services: " + ", ".join(missing), file=sys.stderr)
+        raise SystemExit(4)
+
+    table: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def walk(item: ET.Element, service: str, trail: list[str]) -> None:
+        for child in child_items(item):
+            name = prop_text(child, "Name") or ""
+            if child.get("class") in SCRIPT_CLASSES:
+                if service not in SERVICES:
+                    print("ERROR: script outside a service: " + "/".join(trail + [name]), file=sys.stderr)
+                    raise SystemExit(5)
+                table[(service, "/".join(trail + [name]))] = (
+                    child.get("class") or "",
+                    prop_text(child, "Source") or "",
+                )
+            walk(child, service, trail + [name])
+
+    for service_item in child_items(root):
+        service = service_item.get("class") or ""
+        if service == "StarterPlayer":
+            for container in child_items(service_item):
+                if prop_text(container, "Name") != "StarterPlayerScripts":
+                    continue
+                for folder in child_items(container):
+                    walk(folder, service, [prop_text(folder, "Name") or ""])
+        else:
+            for folder in child_items(service_item):
+                walk(folder, service, [prop_text(folder, "Name") or ""])
+
+    return table, services
+
+
+def verify(path: str) -> tuple[int, int]:
+    expected = expected_scripts(SRC)
+    built, services = built_scripts(path)
+    problems: list[str] = []
+
+    for key, (class_name, _source) in expected.items():
+        if key not in built:
+            problems.append("missing script: " + "/".join(key))
+            continue
+        built_class, built_source = built[key]
+        if built_class != class_name:
+            problems.append(f"wrong class for {key[0]}/{key[1]}: {built_class}, expected {class_name}")
+        if not built_source.strip():
+            problems.append("empty Source: " + "/".join(key))
+
+    for key in built:
+        if key not in expected:
+            problems.append("unexpected script in place: " + "/".join(key))
+
+    if problems:
+        for problem in problems[:20]:
+            print("ERROR: " + problem, file=sys.stderr)
+        raise SystemExit(5)
+
+    # Compare text exactly, so a lost or mangled script can never pass.
+    mismatched = [key for key, (_cls, source) in expected.items() if built[key][1] != source]
+    if mismatched:
+        for key in mismatched[:10]:
+            print("ERROR: Source differs from the file: " + "/".join(key), file=sys.stderr)
+        raise SystemExit(5)
+
+    source_bytes = sum(len(source) for _cls, source in built.values())
+    print(f"  services    : {', '.join(SERVICES)}")
+    print(f"  scripts     : {len(built)} (all inside a service, all with Source)")
+    print(f"  sources     : all {len(built)} match the files in {SRC}/ exactly")
+    print(f"  source      : {source_bytes} bytes of Luau")
+    return len(built), source_bytes
+
+
+# --------------------------------------------------------------------------- #
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the Pixel Rollers TD place file with Rojo.")
+    parser.add_argument("--project", default=PROJECT, help="Rojo project file")
+    parser.add_argument("--out", default=OUT_XML, help="place file to write (.rbxlx)")
+    parser.add_argument("--bin", default=OUT_BIN, help="binary place file to write (.rbxl)")
+    parser.add_argument("--rojo", default=None, help="path to the rojo binary")
+    parser.add_argument("--check", action="store_true", help="build to a temp file, verify, do not write the repo output")
+    args = parser.parse_args()
+
+    if not os.path.isfile(args.project):
+        print(f"ERROR: project not found: {args.project}", file=sys.stderr)
+        return 2
+    if not os.path.isdir(SRC):
+        print(f"ERROR: source folder not found: {SRC}", file=sys.stderr)
+        return 2
+    if not expected_scripts(SRC):
+        print(f"ERROR: no Lua scripts found under {SRC}/", file=sys.stderr)
+        return 2
+
+    rojo = find_rojo(args.rojo)
+    version = subprocess.run([rojo, "--version"], capture_output=True, text=True)
+    print(f"using {rojo} ({version.stdout.strip() or 'unknown version'})")
 
     if args.check:
-        print(f"check ok: {script_count} scripts, {source_bytes} bytes of source")
+        with tempfile.TemporaryDirectory() as temp:
+            output = os.path.join(temp, "check.rbxlx")
+            rojo_build(rojo, args.project, output)
+            scripts, _bytes = verify(output)
+        print(f"check ok: {scripts} scripts")
         return 0
 
-    with open(args.out, "w", encoding="utf-8") as handle:
-        handle.write(output)
-
+    rojo_build(rojo, args.project, args.out)
+    scripts, source_bytes = verify(args.out)
     size = os.path.getsize(args.out)
+
+    # Also write the binary form; Studio and the upload path accept both.
+    try:
+        rojo_build(rojo, args.project, args.bin)
+        bin_size = os.path.getsize(args.bin)
+    except SystemExit:
+        bin_size = 0
+
     print("")
-    print(f"wrote {args.out}")
-    print(f"  size        : {size} bytes")
-    print(f"  scripts     : {script_count}")
+    print(f"wrote {args.out} ({size} bytes)")
+    if bin_size:
+        print(f"wrote {args.bin} ({bin_size} bytes)")
+    print(f"  scripts     : {scripts}")
     print(f"  source      : {source_bytes} bytes of Luau")
-    print(f"  services    : {', '.join(sorted(grouped.keys()))}")
-    if size < 40000:
-        print("ERROR: output looks too small to be a real place file", file=sys.stderr)
-        return 3
     return 0
 
 

@@ -1,0 +1,146 @@
+{
+  "name": "PixelRollersTD",
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "PixelRollersTD": {
+        "$path": "src/ReplicatedStorage/PixelRollersTD"
+      }
+    },
+
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "PixelRollersTD": {
+        "$path": "src/ServerScriptService/PixelRollersTD"
+      }
+    },
+
+    "ServerStorage": {
+      "$className": "ServerStorage"
+    },
+
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$properties": {
+        "CharacterWalkSpeed": 0,
+        "EnableMouseLockOption": false,
+        "CameraMinZoomDistance": 6,
+        "CameraMaxZoomDistance": 140
+      },
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "PixelRollersTD": {
+          "$path": "src/StarterPlayerScripts/PixelRollersTD"
+        }
+      }
+    },
+
+    "StarterGui": {
+      "$className": "StarterGui"
+    },
+
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "Gravity": 196.2,
+        "FallenPartsDestroyHeight": -500,
+        "StreamingEnabled": false
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Size": [2048, 16, 2048],
+          "CFrame": [0, -8, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Anchored": true,
+          "Locked": true,
+          "Color": [0.639, 0.635, 0.647],
+          "Material": "Plastic",
+          "TopSurface": "Smooth",
+          "BottomSurface": "Smooth"
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Size": [12, 1, 12],
+          "CFrame": [0, 1, -980, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Anchored": true,
+          "Transparency": 1,
+          "Color": [0.42, 0.42, 0.46],
+          "TopSurface": "Smooth",
+          "BottomSurface": "Smooth"
+        }
+      }
+    },
+
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Brightness": 2.4,
+        "TimeOfDay": "15:30:00",
+        "Ambient": [0.235, 0.235, 0.278],
+        "OutdoorAmbient": [0.373, 0.376, 0.451],
+        "FogColor": [0.749, 0.784, 0.878],
+        "FogStart": 400,
+        "FogEnd": 2600,
+        "EnvironmentDiffuseScale": 0.45,
+        "EnvironmentSpecularScale": 0.6,
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.15,
+        "ExposureCompensation": 0.1,
+        "Technology": "Future"
+      },
+      "Sky": {
+        "$className": "Sky",
+        "$properties": {
+          "CelestialBodiesShown": true,
+          "StarCount": 3000,
+          "SunAngularSize": 11,
+          "MoonAngularSize": 11,
+          "SkyboxBk": "rbxassetid://6444884337",
+          "SkyboxDn": "rbxassetid://6444884785",
+          "SkyboxFt": "rbxassetid://6444884337",
+          "SkyboxLf": "rbxassetid://6444884337",
+          "SkyboxRt": "rbxassetid://6444884337",
+          "SkyboxUp": "rbxassetid://6412503613",
+          "SunTextureId": "rbxassetid://6196665106",
+          "MoonTextureId": "rbxassetid://6444320592"
+        }
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.3,
+          "Offset": 0.25,
+          "Color": [0.78, 0.78, 0.78],
+          "Decay": [0.416, 0.439, 0.49],
+          "Glare": 0,
+          "Haze": 0
+        }
+      },
+      "BloomEffect": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Enabled": true,
+          "Intensity": 1,
+          "Size": 24,
+          "Threshold": 2
+        }
+      },
+      "SunRaysEffect": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Enabled": true,
+          "Intensity": 0.01,
+          "Spread": 0.1
+        }
+      }
+    },
+
+    "SoundService": {
+      "$className": "SoundService"
+    }
+  }
+}
