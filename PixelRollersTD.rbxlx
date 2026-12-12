@@ -10462,19 +10462,41 @@ local function armPlacement(towerId)
 end
 
 -- ------------------------------------------------------------------- chips ---
-local function chip(parent, order, label, dotColor)
+-- Each chip is as wide as its own text, so four chips fit a phone without
+-- overflowing. The word (COINS, GEMS, …) is dropped under 420 px; the icon
+-- and the number always stay.
+local chipWords = {}
+local chipValues = {}
+local wideScreen = true
+
+local function chipText(label)
+	local value = chipValues[label] or ""
+	if wideScreen then
+		return (chipWords[label] or "") .. " " .. value
+	end
+	return value
+end
+
+local function showChip(label, value)
+	chipValues[label] = tostring(value)
+	label.Text = chipText(label)
+end
+
+local function chip(parent, order, word, dotColor)
 	local holder = Kit.make("Frame", {
-		Name = label,
+		Name = word,
+		-- Equal shares of the strip: four chips always fit, whatever the
+		-- numbers say. Long values truncate instead of pushing the row off
+		-- the screen.
 		Size = UDim2.new(0.25, -6, 1, 0),
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
 		ZIndex = 12,
 	})
-	holder.Parent = parent
 
 	local dot = Kit.make("Frame", {
 		Name = "Dot",
-		Size = UDim2.fromOffset(12, 12),
+		Size = UDim2.fromOffset(10, 10),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundColor3 = dotColor,
@@ -10486,8 +10508,8 @@ local function chip(parent, order, label, dotColor)
 
 	local text = Kit.make("TextLabel", {
 		Name = "Value",
-		Size = UDim2.new(1, -18, 1, 0),
-		Position = UDim2.fromOffset(18, 0),
+		Size = UDim2.new(1, -16, 1, 0),
+		Position = UDim2.fromOffset(14, 0),
 		BackgroundTransparency = 1,
 		Text = "",
 		TextColor3 = Kit.colors.white,
@@ -10495,53 +10517,95 @@ local function chip(parent, order, label, dotColor)
 		Font = Kit.FONT,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
-		TextScaled = true,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 13,
 	})
-	-- TextScaled keeps long numbers readable but never below 18 px.
-	local limit = Instance.new("UITextSizeConstraint")
-	limit.MinTextSize = Kit.TEXT
-	limit.MaxTextSize = 22
-	limit.Parent = text
 	text.Parent = holder
+	holder.Parent = parent
 
+	chipWords[text] = word
+	chipValues[text] = ""
 	return text
 end
 
 -- ------------------------------------------------------------------- layout --
+-- The bottom inset holds the phone home bar. Keep every bottom control this
+-- many pixels above the screen edge.
+local function bottomPadding()
+	local ok, _, bottomRight = pcall(function()
+		return GuiService:GetGuiInset()
+	end)
+	if ok and typeof(bottomRight) == "Vector2" then
+		return math.max(20, bottomRight.Y + 8)
+	end
+	return 20
+end
+
 local function applyLayout()
 	if not root or not startButton or not cardsFrame then
 		return
 	end
-	local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(844, 390)
-	local narrow = viewport.X < 620
-
-	if narrow then
-		-- Portrait: START gets its own full-width row under the cards.
-		cardsFrame.Size = UDim2.new(1, -24, 0, 84)
-		cardsFrame.Position = UDim2.new(0.5, 0, 1, -92)
-		cardsFrame.AnchorPoint = Vector2.new(0.5, 1)
-
-		startButton.Size = UDim2.new(1, -24, 0, Kit.TALL_BIG)
-		startButton.Position = UDim2.new(0.5, 0, 1, -10)
-		startButton.AnchorPoint = Vector2.new(0.5, 1)
-	else
-		-- Landscape: cards on the left, START at the bottom right.
-		cardsFrame.Size = UDim2.new(1, -248, 0, 84)
-		cardsFrame.Position = UDim2.new(0, 12, 1, -92)
-		cardsFrame.AnchorPoint = Vector2.new(0, 1)
-
-		startButton.Size = UDim2.fromOffset(216, 72)
-		startButton.Position = UDim2.new(1, -12, 1, -96)
-		startButton.AnchorPoint = Vector2.new(1, 1)
+	local camera = workspace.CurrentCamera
+	local viewport = camera and camera.ViewportSize or Vector2.new(392, 739)
+	if viewport.X <= 100 or viewport.Y <= 100 then
+		return
 	end
 
-	hintBar.Position = UDim2.new(0, 12, 1, narrow and -182 or -176)
-	hintBar.Size = UDim2.new(0, 250, 0, 40)
+	-- With IgnoreGuiInset off, the GUI space is the screen minus the top bar.
+	-- The GUI space can also lag the camera (it reported 800x542 on a 392x739
+	-- phone), so the root is pinned to the camera size when the two differ.
+	local insetOk, topLeft = pcall(function()
+		return GuiService:GetGuiInset()
+	end)
+	local insetY = (insetOk and typeof(topLeft) == "Vector2") and topLeft.Y or 0
+	local target = Vector2.new(viewport.X, math.max(120, viewport.Y - insetY))
+	local absolute = root.AbsoluteSize
+	if math.abs(absolute.X - target.X) > 8 or math.abs(absolute.Y - target.Y) > 8 then
+		root.Size = UDim2.fromOffset(target.X, target.Y)
+		warn(string.format(
+			"[PixelRollersTD] HUD: GUI space %dx%d, pinned to %dx%d",
+			absolute.X, absolute.Y, target.X, target.Y
+		))
+	end
+
+	local pad = bottomPadding()
+	local width = target.X
+	wideScreen = width >= 420
+
+	-- Round MENU button, top left, clears the strip by 12 px.
+	menuButton.Size = UDim2.fromOffset(Kit.TAP, Kit.TAP)
+	menuButton.Position = UDim2.fromOffset(12, 8)
+
+	-- Top strip: starts after the MENU button and never runs past the edge.
+	topStrip.Size = UDim2.new(1, -88, 0, 56)
+	topStrip.Position = UDim2.new(0, 88, 0, 8)
+
+	-- Tower cards: five equal cards in one row.
+	local cardsLift = 108 + (pad - 20)
+	cardsFrame.Size = UDim2.new(1, -24, 0, 84)
+	cardsFrame.Position = UDim2.new(0, 12, 1, -cardsLift)
+	cardsFrame.AnchorPoint = Vector2.new(0, 1)
+
+	-- START WAVE: bottom right, 20 px above the home bar, never off screen.
+	startButton.Size = UDim2.new(0.58, 0, 0, 64)
+	startButton.Position = UDim2.new(0.42, -12, 1, -pad)
+	startButton.AnchorPoint = Vector2.new(0, 1)
+
+	-- Teaching hint sits 8 px above the card row.
+	hintBar.Size = UDim2.new(1, -24, 0, 40)
+	hintBar.Position = UDim2.new(0, 12, 1, -(cardsLift + 84 + 8))
 	hintBar.AnchorPoint = Vector2.new(0, 1)
 
 	for _, card in ipairs(cardButtons) do
-		card.Size = UDim2.new(1 / 5, -6, 1, 0)
+		card.Size = UDim2.new(0.2, -6, 1, 0)
+		local stars = card:FindFirstChild("Stars")
+		if stars then
+			stars.Visible = wideScreen
+		end
+	end
+
+	for label in pairs(chipWords) do
+		label.Text = chipText(label)
 	end
 end
 
@@ -10587,7 +10651,7 @@ local function buildCards(state)
 			text = "",
 			kind = "dark",
 			radius = 12,
-			size = UDim2.new(1 / 5, -6, 1, 0),
+			size = UDim2.new(0.2, -6, 1, 0),
 			order = index,
 			onClick = function()
 				if towerId ~= "" then
@@ -10605,7 +10669,7 @@ local function buildCards(state)
 			icon.Parent = card
 
 			local stars = (owned and owned.stars) or 0
-			Kit.text(card, {
+			local starsLabel = Kit.text(card, {
 				name = "Stars",
 				text = stars > 0 and string.rep("*", math.min(5, stars)) or tower.rarity,
 				textSize = Kit.TEXT,
@@ -10614,6 +10678,8 @@ local function buildCards(state)
 				position = UDim2.new(0, 2, 1, -24),
 				align = Enum.TextXAlignment.Center,
 			})
+			-- A phone card is 68 px wide: no room for a label under 420 px.
+			starsLabel.Visible = wideScreen
 		else
 			-- Never the word EMPTY: an empty slot invites a roll instead.
 			Kit.text(card, {
@@ -10637,17 +10703,17 @@ end
 -- ------------------------------------------------------------------ refresh --
 local function refresh(state)
 	state = state or State.get() or {}
-	coinText.Text = Util.formatNumber(state.coins or 0)
-	gemText.Text = Util.formatNumber(state.gems or 0)
+	showChip(coinText, Util.formatNumber(state.coins or 0))
+	showChip(gemText, Util.formatNumber(state.gems or 0))
 
 	local match = state.match
 	if match then
 		if match.endless then
-			waveText.Text = string.format("W %d", match.wave or 0)
+			showChip(waveText, tostring(match.wave or 0))
 		else
-			waveText.Text = string.format("W %d/%d", match.wave or 0, Config.Gameplay.MaxWave)
+			showChip(waveText, string.format("%d/%d", match.wave or 0, Config.Gameplay.MaxWave))
 		end
-		heartText.Text = tostring(math.max(0, match.baseHp or 0))
+		showChip(heartText, tostring(math.max(0, match.baseHp or 0)))
 		heartText.TextColor3 = (match.baseHp or 0) <= 4 and Kit.colors.red or Kit.colors.white
 		if match.running then
 			startButton.Text = string.format("WAVE %d", match.wave or 0)
@@ -10657,8 +10723,8 @@ local function refresh(state)
 			startButton.BackgroundTransparency = 0
 		end
 	else
-		waveText.Text = string.format("W 0/%d", Config.Gameplay.MaxWave)
-		heartText.Text = tostring(Config.Gameplay.BaseHealth)
+		showChip(waveText, string.format("0/%d", Config.Gameplay.MaxWave))
+		showChip(heartText, tostring(Config.Gameplay.BaseHealth))
 		heartText.TextColor3 = Kit.colors.white
 		startButton.Text = "START WAVE"
 		startButton.BackgroundTransparency = 0
@@ -10719,7 +10785,7 @@ local function build()
 	step("top strip", function()
 	topStrip = Kit.panel(root, {
 		Name = "TopStrip",
-		size = UDim2.new(1, -100, 0, 56),
+		size = UDim2.new(1, -88, 0, 56),
 		position = UDim2.fromOffset(88, 8),
 		color = Kit.colors.ink,
 		transparency = 0.12,
@@ -10746,8 +10812,8 @@ local function build()
 	step("tower cards", function()
 	cardsFrame = Kit.make("Frame", {
 		Name = "Cards",
-		Size = UDim2.new(1, -248, 0, 84),
-		Position = UDim2.new(0, 12, 1, -92),
+		Size = UDim2.new(1, -24, 0, 84),
+		Position = UDim2.new(0, 12, 1, -108),
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 12,
@@ -10767,9 +10833,9 @@ local function build()
 		Name = "StartWave",
 		text = "START WAVE",
 		textSize = Kit.TEXT_BIG,
-		size = UDim2.fromOffset(216, 72),
-		position = UDim2.new(1, -12, 1, -96),
-		anchor = Vector2.new(1, 1),
+		size = UDim2.new(0.58, 0, 0, 64),
+		position = UDim2.new(0.42, -12, 1, -20),
+		anchor = Vector2.new(0, 1),
 		onClick = function()
 			local state = State.get() or {}
 			if state.match and state.match.running then
@@ -10786,8 +10852,8 @@ local function build()
 		Name = "RollHint",
 		text = "<  ROLL A TOWER",
 		textSize = Kit.TEXT,
-		size = UDim2.new(0, 250, 0, 40),
-		position = UDim2.new(0, 12, 1, -176),
+		size = UDim2.new(1, -24, 0, 40),
+		position = UDim2.new(0, 12, 1, -200),
 		anchor = Vector2.new(0, 1),
 		onClick = function()
 			openRoll()
