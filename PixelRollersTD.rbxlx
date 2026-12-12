@@ -6826,7 +6826,190 @@ return RollService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="30">
+      <Item class="ModuleScript" referent="30">
+        <Properties>
+          <string name="Name">SelfCheck</string>
+          <string name="Source"><![CDATA[--[[
+	SelfCheck (ModuleScript, server)
+	--------------------------------------------------------------------------
+	Startup path check. It walks every instance the server code needs at load
+	time and prints ONE line: PASS, or a list of the paths that are missing.
+
+	It runs once on boot, after the remotes exist. Run it again from the Studio
+	command bar at any time:
+
+		require(game.ServerScriptService.PixelRollersTD.SelfCheck).run()
+
+	Read only: it never creates, moves or deletes an instance, so it cannot
+	change the game.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
+local StarterGui = game:GetService("StarterGui")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local SelfCheck = {}
+local ranOnce = false
+
+local ROOTS = {
+	ReplicatedStorage = ReplicatedStorage,
+	ServerScriptService = ServerScriptService,
+	ServerStorage = ServerStorage,
+	StarterGui = StarterGui,
+	StarterPlayer = StarterPlayer,
+	Lighting = Lighting,
+	Workspace = Workspace,
+}
+
+local SHARED_MODULES = {
+	"Config", "Rarities", "Towers", "Enemies", "Waves",
+	"Maps", "Profile", "Schema", "Util", "Net",
+}
+
+local SERVER_MODULES = {
+	"DataService", "EconomyService", "RollService", "PlacementService",
+	"CombatService", "WaveService", "PoolService", "MapService",
+	"ProgressService", "LeaderboardService", "MonetizationService",
+	"RemoteService", "SelfCheck",
+}
+
+local CLIENT_SCRIPTS = {
+	{ name = "Main", class = "LocalScript" },
+	{ name = "State", class = "ModuleScript" },
+	{ name = "Effects", class = "ModuleScript" },
+	{ name = "SelfCheck", class = "ModuleScript" },
+}
+
+local CLIENT_UI = {
+	"Theme", "Screens", "Notify", "Hud", "Settings", "Placement",
+	"TowerPanel", "RollScreen", "Collection", "Loadout", "Shop",
+	"Quests", "Achievements", "Leaderboard", "Daily", "State", "Effects",
+}
+
+local CLIENT_ROOT = "StarterPlayer.StarterPlayerScripts.PixelRollersTD"
+
+-- "ReplicatedStorage.PixelRollersTD.Config" -> the Instance, or nil.
+local function resolve(path)
+	local head, rest = string.match(path, "^([^%.]+)%.?(.*)$")
+	local node = ROOTS[head]
+	if not node then
+		return nil
+	end
+	for part in string.gmatch(rest, "[^%.]+") do
+		node = node:FindFirstChild(part)
+		if not node then
+			return nil
+		end
+	end
+	return node
+end
+
+function SelfCheck.run()
+	local missing = {}
+	local checked = 0
+
+	local function expect(path, className)
+		checked += 1
+		local node = resolve(path)
+		if not node then
+			table.insert(missing, path .. "  (missing)")
+		elseif className and not node:IsA(className) then
+			table.insert(missing, path .. "  (is " .. node.ClassName .. ", expected " .. className .. ")")
+		end
+		return node
+	end
+
+	-- Services the place must have.
+	for _, name in ipairs({ "ReplicatedStorage", "ServerScriptService", "ServerStorage", "StarterGui", "StarterPlayer", "Lighting", "Workspace" }) do
+		expect(name, nil)
+	end
+
+	-- Shared package and its modules.
+	local package = expect("ReplicatedStorage.PixelRollersTD", "Folder")
+	for _, name in ipairs(SHARED_MODULES) do
+		expect("ReplicatedStorage.PixelRollersTD." .. name, "ModuleScript")
+	end
+
+	-- Server module tree.
+	expect("ServerScriptService.PixelRollersTD", "Folder")
+	expect("ServerScriptService.PixelRollersTD.Server", "Script")
+	for _, name in ipairs(SERVER_MODULES) do
+		expect("ServerScriptService.PixelRollersTD." .. name, "ModuleScript")
+	end
+
+	-- Client tree as it is stored in the place, so a missing module is caught
+	-- on the server before any player joins.
+	expect(CLIENT_ROOT, "Folder")
+	for _, entry in ipairs(CLIENT_SCRIPTS) do
+		expect(CLIENT_ROOT .. "." .. entry.name, entry.class)
+	end
+	expect(CLIENT_ROOT .. ".UI", "Folder")
+	for _, name in ipairs(CLIENT_UI) do
+		expect(CLIENT_ROOT .. ".UI." .. name, "ModuleScript")
+	end
+
+	-- Remotes: names come from Config, so this never drifts from the code.
+	local configOk, Config = pcall(function()
+		return require(package:FindFirstChild("Config"))
+	end)
+	if configOk and type(Config) == "table" and type(Config.Remotes) == "table" then
+		local folderName = Config.Remotes.Folder
+		local folder = expect("ReplicatedStorage." .. folderName, "Folder")
+		if folder then
+			for key, name in pairs(Config.Remotes) do
+				if key ~= "Folder" and type(name) == "string" then
+					checked += 1
+					local expected = string.sub(name, 1, 3) == "Get" and "RemoteFunction" or "RemoteEvent"
+					local remote = folder:FindFirstChild(name)
+					if not remote then
+						table.insert(missing, "ReplicatedStorage." .. folderName .. "." .. name .. "  (missing)")
+					elseif not remote:IsA(expected) then
+						table.insert(missing, "ReplicatedStorage." .. folderName .. "." .. name .. "  (is " .. remote.ClassName .. ", expected " .. expected .. ")")
+					end
+				end
+			end
+		end
+	else
+		table.insert(missing, "ReplicatedStorage.PixelRollersTD.Config  (could not be required)")
+	end
+
+	-- World content the game draws on.
+	expect("Workspace.Baseplate", "BasePart")
+	expect("Workspace.SpawnLocation", "SpawnLocation")
+
+	if #missing == 0 then
+		print(string.format("[PRTD SelfCheck] PASS: %d paths checked on the server", checked))
+		return true, missing
+	end
+
+	warn(string.format("[PRTD SelfCheck] FAIL: %d of %d server paths are missing", #missing, checked))
+	for _, line in ipairs(missing) do
+		warn("  [PRTD SelfCheck] " .. line)
+	end
+	return false, missing
+end
+
+-- Called from Server.server.lua after the remotes and maps exist.
+function SelfCheck.start()
+	if ranOnce then
+		return
+	end
+	ranOnce = true
+	local ok, err = pcall(SelfCheck.run)
+	if not ok then
+		warn("[PRTD SelfCheck] crashed: " .. tostring(err))
+	end
+end
+
+return SelfCheck
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="31">
         <Properties>
           <string name="Name">Server</string>
           <token name="RunContext">0</token>
@@ -6859,6 +7042,7 @@ local DataService = require(folder:WaitForChild("DataService"))
 local RemoteService = require(folder:WaitForChild("RemoteService"))
 local MonetizationService = require(folder:WaitForChild("MonetizationService"))
 local MapService = require(folder:WaitForChild("MapService"))
+local SelfCheck = require(folder:WaitForChild("SelfCheck"))
 
 -- Server-side folder for map boards and other world content.
 local mapsRoot = workspace:FindFirstChild("PixelRollersTD_Maps")
@@ -6883,13 +7067,18 @@ print(string.format(
 	#require(Shared:WaitForChild("Towers")).list
 ))
 
+-- Startup path check. One PASS line, or a list of the paths that are missing.
+-- Run it again from the command bar with
+--   require(game.ServerScriptService.PixelRollersTD.SelfCheck).run()
+SelfCheck.start()
+
 -- DataService keeps its own PlayerAdded / PlayerRemoving / BindToClose wiring.
 -- Keeping this script short makes the load order above the only thing to read.
 return nil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="31">
+      <Item class="ModuleScript" referent="32">
         <Properties>
           <string name="Name">WaveService</string>
           <string name="Source"><![CDATA[--[[
@@ -8001,22 +8190,22 @@ return WaveService
       </Item>
     </Item>
   </Item>
-  <Item class="ServerStorage" referent="32">
+  <Item class="ServerStorage" referent="33">
     <Properties>
       <string name="Name">ServerStorage</string>
     </Properties>
   </Item>
-  <Item class="SoundService" referent="33">
+  <Item class="SoundService" referent="34">
     <Properties>
       <string name="Name">SoundService</string>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="34">
+  <Item class="StarterGui" referent="35">
     <Properties>
       <string name="Name">StarterGui</string>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="35">
+  <Item class="StarterPlayer" referent="36">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CameraMaxZoomDistance">140</float>
@@ -8024,15 +8213,15 @@ return WaveService
       <float name="CharacterWalkSpeed">0</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="36">
+    <Item class="StarterPlayerScripts" referent="37">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="37">
+      <Item class="Folder" referent="38">
         <Properties>
           <string name="Name">PixelRollersTD</string>
         </Properties>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--[[
@@ -8379,7 +8568,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="39">
+        <Item class="LocalScript" referent="40">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--[[
@@ -8525,6 +8714,8 @@ local MODULES = {
 	{ folder = "UI", name = "Daily" },
 	{ folder = "UI", name = "Settings" },
 	{ folder = nil, name = "Effects" },
+	-- Last: it checks the client tree and the remotes a few seconds after join.
+	{ folder = nil, name = "SelfCheck" },
 }
 
 for _, entry in ipairs(MODULES) do
@@ -8846,7 +9037,183 @@ return Main
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="41">
+          <Properties>
+            <string name="Name">SelfCheck</string>
+            <string name="Source"><![CDATA[--[[
+	SelfCheck (ModuleScript, client)
+	--------------------------------------------------------------------------
+	The client twin of the server SelfCheck. It walks the paths this client
+	needs at load time and prints ONE line: PASS, or a list of missing paths.
+
+	It runs about 3 seconds after join, so the server remotes have replicated.
+	Run it again from the Studio command bar:
+
+		require(game.Players.LocalPlayer.PlayerScripts.PixelRollersTD.SelfCheck).run()
+
+	Read only: it never creates, moves or deletes an instance.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local SelfCheck = {}
+local ranOnce = false
+
+local player = Players.LocalPlayer
+local playerGui = player and player:WaitForChild("PlayerGui", 10)
+local playerScripts = player and player:FindFirstChild("PlayerScripts")
+
+local ROOTS = {
+	ReplicatedStorage = ReplicatedStorage,
+	PlayerGui = playerGui,
+	PlayerScripts = playerScripts,
+}
+
+local SHARED_MODULES = {
+	"Config", "Rarities", "Towers", "Enemies", "Waves",
+	"Maps", "Profile", "Schema", "Util", "Net",
+}
+
+-- The client copy of the scripts, as the player actually runs them.
+local CLIENT_ROOT = "PlayerScripts.PixelRollersTD"
+
+local CLIENT_SCRIPTS = {
+	{ name = "Main", class = "LocalScript" },
+	{ name = "State", class = "ModuleScript" },
+	{ name = "Effects", class = "ModuleScript" },
+	{ name = "SelfCheck", class = "ModuleScript" },
+}
+
+local CLIENT_UI = {
+	"Theme", "Screens", "Notify", "Hud", "Settings", "Placement",
+	"TowerPanel", "RollScreen", "Collection", "Loadout", "Shop",
+	"Quests", "Achievements", "Leaderboard", "Daily", "State", "Effects",
+}
+
+local function resolve(path)
+	local head, rest = string.match(path, "^([^%.]+)%.?(.*)$")
+	local node = ROOTS[head]
+	if not node then
+		return nil
+	end
+	for part in string.gmatch(rest, "[^%.]+") do
+		node = node:FindFirstChild(part)
+		if not node then
+			return nil
+		end
+	end
+	return node
+end
+
+function SelfCheck.run()
+	local missing = {}
+	local checked = 0
+
+	local function expect(path, className)
+		checked += 1
+		local node = resolve(path)
+		if not node then
+			table.insert(missing, path .. "  (missing)")
+		elseif className and not node:IsA(className) then
+			table.insert(missing, path .. "  (is " .. node.ClassName .. ", expected " .. className .. ")")
+		end
+		return node
+	end
+
+	if not player then
+		warn("[PRTD SelfCheck] FAIL: no LocalPlayer")
+		return false, { "no LocalPlayer" }
+	end
+
+	local package = expect("ReplicatedStorage.PixelRollersTD", "Folder")
+	for _, name in ipairs(SHARED_MODULES) do
+		expect("ReplicatedStorage.PixelRollersTD." .. name, "ModuleScript")
+	end
+
+	expect(CLIENT_ROOT, "Folder")
+	for _, entry in ipairs(CLIENT_SCRIPTS) do
+		expect(CLIENT_ROOT .. "." .. entry.name, entry.class)
+	end
+	expect(CLIENT_ROOT .. ".UI", "Folder")
+	for _, name in ipairs(CLIENT_UI) do
+		expect(CLIENT_ROOT .. ".UI." .. name, "ModuleScript")
+	end
+
+	-- Remotes: the server makes these at boot, so wait a little and not forever.
+	local configOk, Config = pcall(function()
+		return require(package:FindFirstChild("Config"))
+	end)
+	if configOk and type(Config) == "table" and type(Config.Remotes) == "table" then
+		local folderName = Config.Remotes.Folder
+		checked += 1
+		local folder = ReplicatedStorage:FindFirstChild(folderName)
+			or ReplicatedStorage:WaitForChild(folderName, 5)
+		if not folder then
+			table.insert(missing, "ReplicatedStorage." .. folderName .. "  (missing)")
+		else
+			for key, name in pairs(Config.Remotes) do
+				if key ~= "Folder" and type(name) == "string" then
+					checked += 1
+					local expected = string.sub(name, 1, 3) == "Get" and "RemoteFunction" or "RemoteEvent"
+					local remote = folder:FindFirstChild(name)
+					if not remote then
+						table.insert(missing, "ReplicatedStorage." .. folderName .. "." .. name .. "  (missing)")
+					elseif not remote:IsA(expected) then
+						table.insert(missing, "ReplicatedStorage." .. folderName .. "." .. name .. "  (is " .. remote.ClassName .. ", expected " .. expected .. ")")
+					end
+				end
+			end
+		end
+	else
+		table.insert(missing, "ReplicatedStorage.PixelRollersTD.Config  (could not be required)")
+	end
+
+	-- The shared ScreenGui the UI modules draw into.
+	local guiName = nil
+	local themeOk, Theme = pcall(function()
+		return require(script.Parent.UI.Theme)
+	end)
+	if themeOk and type(Theme) == "table" then
+		guiName = Theme.GUI_NAME
+	end
+	if guiName and playerGui then
+		expect("PlayerGui." .. guiName, "ScreenGui")
+	elseif not playerGui then
+		table.insert(missing, "PlayerGui  (missing)")
+	end
+
+	if #missing == 0 then
+		print(string.format("[PRTD SelfCheck] PASS: %d paths checked on the client", checked))
+		return true, missing
+	end
+
+	warn(string.format("[PRTD SelfCheck] FAIL: %d of %d client paths are missing", #missing, checked))
+	for _, line in ipairs(missing) do
+		warn("  [PRTD SelfCheck] " .. line)
+	end
+	return false, missing
+end
+
+-- Called by Main.client.lua after the UI modules start.
+function SelfCheck.start()
+	if ranOnce then
+		return
+	end
+	ranOnce = true
+	task.delay(3, function()
+		local ok, err = pcall(SelfCheck.run)
+		if not ok then
+			warn("[PRTD SelfCheck] crashed: " .. tostring(err))
+		end
+	end)
+end
+
+return SelfCheck
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--[[
@@ -8947,11 +9314,11 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="41">
+        <Item class="Folder" referent="43">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="42">
+          <Item class="ModuleScript" referent="44">
             <Properties>
               <string name="Name">Achievements</string>
               <string name="Source"><![CDATA[--[[
@@ -9415,7 +9782,7 @@ return Achievements
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="43">
+          <Item class="ModuleScript" referent="45">
             <Properties>
               <string name="Name">Collection</string>
               <string name="Source"><![CDATA[--[[
@@ -9435,21 +9802,16 @@ return Achievements
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
-local function findPackage()
-	local node = script.Parent
-	while node do
-		if node:FindFirstChild("Config") and node:FindFirstChild("Net") then
-			return node
-		end
-		node = node.Parent
-	end
-	return script.Parent
+-- The shared modules live in ReplicatedStorage, never next to the UI folder.
+local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not package then
+	error("[PixelRollersTD] Ui.Collection: ReplicatedStorage.PixelRollersTD is missing")
 end
-
-local package = findPackage()
 local Config = require(package:WaitForChild("Config"))
 local Towers = require(package:WaitForChild("Towers"))
 local Rarities = require(package:WaitForChild("Rarities"))
@@ -10236,7 +10598,7 @@ return Collection
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="44">
+          <Item class="ModuleScript" referent="46">
             <Properties>
               <string name="Name">Daily</string>
               <string name="Source"><![CDATA[--[[
@@ -10685,7 +11047,7 @@ return Daily
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="45">
+          <Item class="ModuleScript" referent="47">
             <Properties>
               <string name="Name">Effects</string>
               <string name="Source"><![CDATA[--[[
@@ -10699,7 +11061,7 @@ return require(script.Parent.Parent:WaitForChild("Effects"))
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="46">
+          <Item class="ModuleScript" referent="48">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--[[
@@ -11535,7 +11897,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="47">
+          <Item class="ModuleScript" referent="49">
             <Properties>
               <string name="Name">Leaderboard</string>
               <string name="Source"><![CDATA[--[[
@@ -11977,7 +12339,7 @@ return Leaderboard
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="48">
+          <Item class="ModuleScript" referent="50">
             <Properties>
               <string name="Name">Loadout</string>
               <string name="Source"><![CDATA[--[[
@@ -11995,20 +12357,15 @@ return Leaderboard
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
-local function findPackage()
-	local node = script.Parent
-	while node do
-		if node:FindFirstChild("Config") and node:FindFirstChild("Net") then
-			return node
-		end
-		node = node.Parent
-	end
-	return script.Parent
+-- The shared modules live in ReplicatedStorage, never next to the UI folder.
+local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not package then
+	error("[PixelRollersTD] Ui.Loadout: ReplicatedStorage.PixelRollersTD is missing")
 end
-
-local package = findPackage()
 local Config = require(package:WaitForChild("Config"))
 local Towers = require(package:WaitForChild("Towers"))
 local Rarities = require(package:WaitForChild("Rarities"))
@@ -12672,7 +13029,7 @@ return Loadout
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="49">
+          <Item class="ModuleScript" referent="51">
             <Properties>
               <string name="Name">Notify</string>
               <string name="Source"><![CDATA[--[[
@@ -12806,7 +13163,7 @@ return Notify
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="50">
+          <Item class="ModuleScript" referent="52">
             <Properties>
               <string name="Name">Placement</string>
               <string name="Source"><![CDATA[--[[
@@ -12829,23 +13186,20 @@ return Notify
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
 local Workspace = game:GetService("Workspace")
 
 -- Resolve the shared package folder without assuming the exact depth.
-local function findPackage()
-	local node = script.Parent
-	while node do
-		if node:FindFirstChild("Config") and node:FindFirstChild("Net") then
-			return node
-		end
-		node = node.Parent
-	end
-	return script.Parent
+-- The shared modules live in ReplicatedStorage, never next to the UI folder.
+-- Resolve them there and fail loudly: never wait forever on a child that the
+-- UI folder cannot have. (This missing path used to hang the client.)
+local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not package then
+	error("[PixelRollersTD] Ui.Placement: ReplicatedStorage.PixelRollersTD is missing")
 end
-
-local package = findPackage()
 local Config = require(package:WaitForChild("Config"))
 local Towers = require(package:WaitForChild("Towers"))
 local Maps = require(package:WaitForChild("Maps"))
@@ -13503,7 +13857,7 @@ return Placement
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="51">
+          <Item class="ModuleScript" referent="53">
             <Properties>
               <string name="Name">Quests</string>
               <string name="Source"><![CDATA[--[[
@@ -13925,7 +14279,7 @@ return Quests
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="52">
+          <Item class="ModuleScript" referent="54">
             <Properties>
               <string name="Name">RollScreen</string>
               <string name="Source"><![CDATA[--[[
@@ -13947,23 +14301,18 @@ return Quests
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local function findPackage()
-	local node = script.Parent
-	while node do
-		if node:FindFirstChild("Config") and node:FindFirstChild("Net") then
-			return node
-		end
-		node = node.Parent
-	end
-	return script.Parent
+-- The shared modules live in ReplicatedStorage, never next to the UI folder.
+local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not package then
+	error("[PixelRollersTD] Ui.RollScreen: ReplicatedStorage.PixelRollersTD is missing")
 end
-
-local package = findPackage()
 local Config = require(package:WaitForChild("Config"))
 local Towers = require(package:WaitForChild("Towers"))
 local Util = require(package:WaitForChild("Util"))
@@ -15067,7 +15416,7 @@ return RollScreen
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="53">
+          <Item class="ModuleScript" referent="55">
             <Properties>
               <string name="Name">Screens</string>
               <string name="Source"><![CDATA[--[[
@@ -15182,7 +15531,7 @@ return Screens
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="54">
+          <Item class="ModuleScript" referent="56">
             <Properties>
               <string name="Name">Settings</string>
               <string name="Source"><![CDATA[--[[
@@ -15477,7 +15826,7 @@ return Panel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="55">
+          <Item class="ModuleScript" referent="57">
             <Properties>
               <string name="Name">Shop</string>
               <string name="Source"><![CDATA[--[[
@@ -16071,7 +16420,7 @@ return Shop
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="56">
+          <Item class="ModuleScript" referent="58">
             <Properties>
               <string name="Name">State</string>
               <string name="Source"><![CDATA[--[[
@@ -16086,7 +16435,7 @@ return require(script.Parent.Parent:WaitForChild("State"))
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="57">
+          <Item class="ModuleScript" referent="59">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--[[
@@ -16614,7 +16963,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="58">
+          <Item class="ModuleScript" referent="60">
             <Properties>
               <string name="Name">TowerPanel</string>
               <string name="Source"><![CDATA[--[[
@@ -16634,22 +16983,17 @@ return Theme
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
 local Workspace = game:GetService("Workspace")
 
-local function findPackage()
-	local node = script.Parent
-	while node do
-		if node:FindFirstChild("Config") and node:FindFirstChild("Net") then
-			return node
-		end
-		node = node.Parent
-	end
-	return script.Parent
+-- The shared modules live in ReplicatedStorage, never next to the UI folder.
+local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not package then
+	error("[PixelRollersTD] Ui.TowerPanel: ReplicatedStorage.PixelRollersTD is missing")
 end
-
-local package = findPackage()
 local Config = require(package:WaitForChild("Config"))
 local Towers = require(package:WaitForChild("Towers"))
 local Util = require(package:WaitForChild("Util"))
@@ -17440,7 +17784,7 @@ return TowerPanel
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="59">
+  <Item class="Workspace" referent="61">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-500</float>
@@ -17448,7 +17792,7 @@ return TowerPanel
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">false</bool>
     </Properties>
-    <Item class="Part" referent="60">
+    <Item class="Part" referent="62">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -17478,7 +17822,7 @@ return TowerPanel
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="61">
+    <Item class="SpawnLocation" referent="63">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

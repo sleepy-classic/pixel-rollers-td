@@ -17,23 +17,18 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local function findPackage()
-	local node = script.Parent
-	while node do
-		if node:FindFirstChild("Config") and node:FindFirstChild("Net") then
-			return node
-		end
-		node = node.Parent
-	end
-	return script.Parent
+-- The shared modules live in ReplicatedStorage, never next to the UI folder.
+local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not package then
+	error("[PixelRollersTD] Ui.RollScreen: ReplicatedStorage.PixelRollersTD is missing")
 end
-
-local package = findPackage()
 local Config = require(package:WaitForChild("Config"))
 local Towers = require(package:WaitForChild("Towers"))
 local Util = require(package:WaitForChild("Util"))

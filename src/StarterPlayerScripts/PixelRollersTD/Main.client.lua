@@ -141,6 +141,8 @@ local MODULES = {
 	{ folder = "UI", name = "Daily" },
 	{ folder = "UI", name = "Settings" },
 	{ folder = nil, name = "Effects" },
+	-- Last: it checks the client tree and the remotes a few seconds after join.
+	{ folder = nil, name = "SelfCheck" },
 }
 
 for _, entry in ipairs(MODULES) do

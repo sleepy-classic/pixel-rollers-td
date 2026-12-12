@@ -27,6 +27,7 @@ local DataService = require(folder:WaitForChild("DataService"))
 local RemoteService = require(folder:WaitForChild("RemoteService"))
 local MonetizationService = require(folder:WaitForChild("MonetizationService"))
 local MapService = require(folder:WaitForChild("MapService"))
+local SelfCheck = require(folder:WaitForChild("SelfCheck"))
 
 -- Server-side folder for map boards and other world content.
 local mapsRoot = workspace:FindFirstChild("PixelRollersTD_Maps")
@@ -50,6 +51,11 @@ print(string.format(
 	#require(Shared:WaitForChild("Maps")).list,
 	#require(Shared:WaitForChild("Towers")).list
 ))
+
+-- Startup path check. One PASS line, or a list of the paths that are missing.
+-- Run it again from the command bar with
+--   require(game.ServerScriptService.PixelRollersTD.SelfCheck).run()
+SelfCheck.start()
 
 -- DataService keeps its own PlayerAdded / PlayerRemoving / BindToClose wiring.
 -- Keeping this script short makes the load order above the only thing to read.
