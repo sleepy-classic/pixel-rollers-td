@@ -1,0 +1,227 @@
+# Pixel Rollers TD — internal build contract
+
+Every module in this repo follows this contract. Do not change it without changing every
+consumer. Paths below are repo paths; `build.py` maps them into the place tree.
+
+```
+src/ReplicatedStorage/PixelRollersTD/   -> ReplicatedStorage.PixelRollersTD   (Folder)
+src/ServerScriptService/PixelRollersTD/ -> ServerScriptService.PixelRollersTD (Folder)
+src/StarterPlayerScripts/PixelRollersTD-> StarterPlayer.StarterPlayerScripts.PixelRollersTD
+```
+
+File name suffixes: `Name.server.lua` = `Script`, `Name.client.lua` = `LocalScript`,
+`Name.lua` = `ModuleScript`.
+
+## Shared modules (ReplicatedStorage.PixelRollersTD)
+
+| Module | Purpose |
+|---|---|
+| `Config` | Tunables, remote names, game pass / product ids, economy, limits |
+| `Rarities` | Rarity table, odds, pity rule, shiny rule |
+| `Towers` | 24 tower definitions (see schema) |
+| `Enemies` | Enemy + boss definitions |
+| `Waves` | Wave composition + scaling tables, `Waves.Build(waveNumber)` |
+| `Maps` | 3 maps: waypoints, grid, theme colours |
+| `Util` | Pure helpers (format, lerp, weighted pick, deep copy, cframe math) |
+| `Net` | RemoteEvent / RemoteFunction accessor (creates on server, waits on client) |
+| `Profile` | `Profile.new()`, `Profile.repair(data)`, XP curve helpers |
+| `Schema` | Validators shared by server and client (tower id, targeting mode, cell key) |
+
+## Server modules (ServerScriptService.PixelRollersTD)
+
+`Server.server.lua` is the only Script. It requires, in order:
+
+1. `DataService` — DataStore load/save, session lock, autosave 60 s, BindToClose, retry.
+2. `EconomyService` — coins/gems/XP, `addCoins`, `spendCoins`, `addGems`, `addXP`.
+3. `RollService` — server RNG, pity, shiny, duplicate stars, auto-roll.
+4. `PlacementService` — validate + place/upgrade/sell towers from loadout.
+5. `CombatService` — tower targeting, damage, abilities, projectile + enemy pooling.
+6. `WaveService` — wave state machine, spawning, rewards, endless mode.
+7. `ProgressService` — daily streak, quests, achievements.
+8. `LeaderboardService` — OrderedDataStore top 50.
+9. `MonetizationService` — game passes, ProcessReceipt (idempotent), luck potion.
+10. `MapService` — builds map geometry from `Maps` data at runtime.
+11. `RemoteService` — creates remotes, rate limits, wires every handler.
+
+### Server API used across modules
+
+```lua
+DataService.get(player)          --> profile table or nil (only after load)
+DataService.markDirty(player)
+DataService.save(player, force)  --> boolean
+EconomyService.addCoins(player, amount)
+EconomyService.spendCoins(player, amount) --> boolean (false + no change when poor)
+EconomyService.addGems(player, amount)
+EconomyService.addXP(player, amount)
+RollService.roll(player, count)  --> {RollResult}, errorString?
+CombatService.towers             -- [towerUid] = tower record (server-owned)
+CombatService.setTargeting(player, towerUid, mode) --> boolean
+CombatService.upgrade(player, towerUid)
+CombatService.sell(player, towerUid)
+CombatService.clearMatch(player)
+WaveService.start(player)        -- begin wave 1
+WaveService.onWaveCleared      -- BindableEvent (player, wave)
+WaveService.stateOf(player)      --> {wave, running, intermission, alive, mapId}
+ProgressService.addProgress(player, kind, amount) -- kills/waves/rolls/place/upgrade
+ProgressService.claimDaily(player) / claimQuest(player, id) / claimAchievement(player, id)
+ProgressService.dailyState(profile) -- {streak, canClaim, nextStreak, nextCoins, nextGems}
+RollService.setAuto(player, enabled) / RollService.isAuto(player)
+PlacementService.place(player, towerId, cellKey) / upgrade / sell / clear
+RemoteService.pushState(player)  -- sends full State snapshot
+```
+
+`RemoteService.pushState(player)` is the only way the client learns about server state.
+
+## Profile shape (persisted)
+
+```lua
+{
+  version = 1,
+  coins = 500, gems = 25, xp = 0, level = 1,
+  inventory = { ember = { stars = 0, shiny = false, count = 1 } },
+  loadout = { "ember", "", "", "", "" },       -- 5 slots, tower ids or ""
+  pity = 0,
+  bestWave = 0,
+  totalRolls = 0,
+  totalKills = 0,
+  luckUntil = 0,                                -- os.time() seconds
+  luckMult = 1,
+  daily = { streak = 0, lastClaim = 0 },
+  quests = { day = "1970-01-01", list = { { id = "kills", target = 20, progress = 0, claimed = false } } },
+  achievements = { first_roll = true },
+  settings = { music = true, sfx = true, effects = true },
+  ownedPasses = { double_coins = false, auto_roll = false, extra_slot = false, vip = false },
+}
+```
+
+## State snapshot sent to the client (`State` event)
+
+```lua
+{
+  coins, gems, xp, level, xpNeeded,
+  inventory,          -- profile.inventory
+  loadout,            -- profile.loadout
+  loadoutSlots,       -- 5 or 6 (extra slot pass)
+  pity, bestWave, totalRolls, totalKills,
+  luckMult, luckSecondsLeft,
+  daily = { streak, canClaim, nextStreak },
+  quests = profile.quests,
+  achievements = profile.achievements,
+  settings = profile.settings,
+  ownedPasses = profile.ownedPasses,
+  match = {           -- nil when the player is in the lobby
+    mapId, wave, running, intermission, alive, bossActive,
+    towers = { {uid, towerId, stars, shiny, level, cellKey, kills, targeting} },
+    waveReward, nextWave,
+  },
+  rollCost = 100, roll10Cost = 900,
+}
+```
+
+## Remotes (`ReplicatedStorage.Remotes`)
+
+Client -> server (RemoteEvent): `Roll` (count), `AutoRoll` (bool), `Place` (towerId, cellKey),
+`Upgrade` (uid), `Sell` (uid), `Targeting` (uid, mode), `SetLoadout` (slotsTable),
+`StartWave` (), `SetMap` (mapId), `ClaimDaily` (), `ClaimQuest` (id), `ClaimAchievement` (id),
+`BuyProduct` (productKey), `SetSetting` (key, value), `RequestState` ().
+
+RemoteFunction: `GetLeaderboard` () -> array of `{name, wave, rank}`.
+
+Server -> client (RemoteEvent): `State` (snapshot), `RollResult` (array), `Notify`
+({text, kind}), `WaveEvent` ({kind = "started"|"cleared"|"boss"|"lost"|"endless", wave,
+reward}), `Damage` ({pos = Vector3, amount, crit}), `Shake` (power), `Leaderboard` (array).
+
+Every client->server handler is wrapped by `RemoteService.limit(player, key, cost)`; a rejected
+call returns silently.
+
+## Data schemas
+
+### Tower (`Towers.lua`)
+
+```lua
+{
+  id = "ember", name = "Ember Brick", rarity = "Common",
+  cost = 60,                    -- placement cost in coins
+  damage = 8, range = 15, fireRate = 1.1,   -- shots per second
+  ability = "splash",           -- one of the ability keys below
+  params = { radius = 6, mult = 0.5 },
+  upgrades = { { cost = 70, damage = 12, range = 16, fireRate = 1.2 },
+               { cost = 140, damage = 18, range = 17, fireRate = 1.35 },
+               { cost = 280, damage = 26, range = 18, fireRate = 1.5 } },
+  colors = { base = Color3.fromRGB(...), accent = Color3.fromRGB(...) },
+  shape = "cube",               -- cube | tall | twin | ring | spike | orb
+  targeting = "First",          -- default targeting mode
+  desc = "Short one-line description.",
+}
+```
+
+Ability keys (implemented in `CombatService`): `splash`, `slow`, `poison`, `chain`, `buff`,
+`sniper`, `income`, `burn`, `stun`, `shred`, `crit`, `summon`, `knockback`, `trueDamage`,
+`multishot`, `auraDamage`, `rangeBuff`, `freeze`, `execute`, `none`.
+
+### Enemy (`Enemies.lua`)
+
+```lua
+{
+  id = "runner", name = "Runner", hp = 40, speed = 9, reward = 3,
+  armor = 0, flying = false, stealth = false, shield = 0, heal = 0,
+  size = Vector3.new(1.6, 1.6, 1.6),
+  colors = { base = ..., accent = ... },
+  ability = "none",             -- none | burst | summon | stunTowers | heal
+  shape = "cube",
+}
+```
+
+Bosses: `boss1..boss4` with `ability = "burst"|"summon"|"stunTowers"|"heal"`.
+
+### Wave (`Waves.lua`)
+
+```lua
+Waves.MAX = 40
+Waves.Build(n) --> { number = n, groups = { {enemy = "runner", count = 6, delay = 0.6,
+                    bonusHp = 0, bonusSpeed = 0} }, reward = 52, boss = false, bossId = nil }
+```
+
+Scaling lives in `Waves.Scaling` (hpBase, hpGrowth, speedGrowth, armorGrowth, countGrowth,
+rewardBase, rewardPerWave, endlessHpGrowth = 1.35, ...). `Waves.Build` reads those tables only.
+
+### Map (`Maps.lua`)
+
+```lua
+{
+  id = "neon", name = "Neon Circuit", order = 1,
+  theme = { ground = Color3, path = Color3, accent = Color3, sky = Color3, fog = Color3 },
+  origin = Vector3.new(-120, 0, -120),   -- world position of grid cell (1,1)
+  cellSize = 8,
+  -- '#' blocked, '.' buildable, '=' path (visual only, not buildable)
+  grid = { "............", ... },
+  waypoints = { Vector3.new(...), ... }, -- world space, ordered spawn -> base
+  decor = { {kind = "pillar", pos = Vector3, size = Vector3, color = Color3} },
+}
+```
+
+`MapService.cellWorld(map, x, z)` returns the world position of a cell, `MapService.isBuildable(map, key)`
+returns boolean. Cell key is `"x:z"` with 1-based grid indices.
+
+## UI rules
+
+- Gold on ink palette, `Enum.Font.Arcade`, rounded panels (UICorner 8 px), large buttons (min 44 px
+  high, 140 px wide on touch).
+- Every interactive element must work with a tap, a mouse click and a gamepad `ButtonA`
+  (`Activated`), and must show a visible `SelectionImageObject`.
+- All panels are built by code on the client; no uploaded images and no Studio-authored GUI.
+- All UI code uses `UI.make(className, props, children)` from `UI/Theme.lua`; no raw `Instance.new`
+  sprinkled through feature modules.
+- No `while true` loops: use `RunService.Heartbeat` connections owned by a controller and
+  disconnected on destroy.
+
+## Client module API
+
+`UI/Theme.lua` exports `Theme` with palette, `Theme.make(class, props, children)`,
+`Theme.button(props)`, `Theme.panel(props)`, `Theme.label(props)`, `Theme.towerIcon(tower, size)`.
+`UI/Notify.lua` exports `Notify.show(text, kind)`.
+`State.lua` exports `State.get()`, `State.on(fn) -> disconnect`, `State.set(snapshot)`.
+Controllers are modules with `start()` (called once by the main LocalScript) and return a table.
+
+Main LocalScript order: State -> HUD -> Placement -> TowerPanel -> RollScreen -> Collection ->
+Loadout -> Shop -> Quests -> Achievements -> Leaderboard -> Daily -> Settings -> Effects.

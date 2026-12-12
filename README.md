@@ -1,0 +1,202 @@
+# Pixel Rollers TD
+
+A complete Roblox tower-defense game with a pixel/gacha meta layer. Roll for towers, equip
+five, place them on a map, survive 40 waves, earn Coins and Gems, roll again.
+
+Everything is code: no uploaded images, no Studio-authored GUI, no placeholder content.
+`build.py` injects the whole script tree into the baseplate `good.rbxlx` and writes
+`PixelRollersTD.rbxlx`.
+
+---
+
+## 1. Build and run
+
+```bash
+python3 build.py            # writes PixelRollersTD.rbxlx (~548 KB)
+python3 build.py --check    # validate the source tree without writing
+```
+
+1. Open Roblox Studio.
+2. `File -> Open from File...` and pick `PixelRollersTD.rbxlx`.
+3. In **Game Settings -> Security**, turn on **Enable Studio Access to API Services** if you want
+   the local test to save. Without it the game still runs: it warns once and uses a temporary
+   profile for that session.
+4. Press **Play**. The server output prints `[Pixel Rollers TD] v1.0.0 server ready: ...`.
+
+On the first join you get 500 Coins and 25 Gems, one map board for map "neon", and the HUD.
+Press **START WAVE** to begin. Towers are equipped in the LOADOUT panel before you can place
+them; ROLL spends Coins on new towers.
+
+---
+
+## 2. Explorer / folder structure (after build)
+
+```
+Workspace
+├── Baseplate                       (from good.rbxlx)
+├── SpawnLocation                   (moved away from every map slot)
+└── PixelRollersTD_Maps             (created at runtime: one board per player)
+    └── Map_<mapId>_<userId>        (ground, path, build pads, decor, base crystal)
+
+ReplicatedStorage
+└── PixelRollersTD                  (Folder, shared modules)
+    ├── Config        tunables, remote names, game pass / product ids
+    ├── Rarities      rarity table, odds, pity rule, shiny rule
+    ├── Towers        24 tower definitions + stat helpers
+    ├── Enemies       9 enemy types + 4 bosses
+    ├── Waves         40 authored waves + endless scaling + Waves.Build(n)
+    ├── Maps          3 maps: grid, waypoints, theme, decor
+    ├── Profile       profile shape, defaults, repair, XP curve
+    ├── Schema        shared validators for the client/server boundary
+    ├── Util          pure helpers (format, cell keys, weighted pick)
+    ├── Net           RemoteEvent / RemoteFunction accessor
+    └── Remotes       (created by the server: 18 remotes + 1 RemoteFunction)
+
+ServerScriptService
+└── PixelRollersTD
+    ├── Server              (Script)  boot order
+    ├── DataService         profiles, session lock, autosave, BindToClose
+    ├── EconomyService      coins, gems, XP, levels
+    ├── RollService         server RNG, pity, shiny, duplicates, auto-roll
+    ├── PlacementService    placement validation, tower models, occupancy
+    ├── CombatService       targeting, abilities, projectiles, range rings
+    ├── WaveService         wave state machine, enemies, movement, base HP
+    ├── PoolService         model / projectile / ring pools
+    ├── MapService          builds a board per player from Maps data
+    ├── ProgressService     daily streak, 3 daily quests, 13 achievements
+    ├── LeaderboardService  OrderedDataStore top 50 best wave
+    ├── MonetizationService game passes, ProcessReceipt (idempotent)
+    ├── RemoteService       rate limits, handlers, State snapshots
+    └── (Modules only; Server is the only Script)
+
+StarterPlayer
+└── StarterPlayerScripts
+    └── PixelRollersTD
+        ├── Main         (LocalScript) entry point, camera, module start-up
+        ├── State        client-side snapshot store
+        ├── Effects      screen shake, damage numbers, pixel particles
+        └── UI
+            ├── Theme, Screens, Notify, Hud, Settings
+            ├── Placement, TowerPanel
+            ├── RollScreen, Collection, Loadout
+            └── Shop, Quests, Achievements, Leaderboard, Daily
+```
+
+`build.py` maps `src/ReplicatedStorage/...`, `src/ServerScriptService/...` and
+`src/StarterPlayerScripts/...` into those containers. File suffixes set the class:
+`Name.server.lua` -> `Script`, `Name.client.lua` -> `LocalScript`, `Name.lua` -> `ModuleScript`.
+
+---
+
+## 3. What the game does
+
+| System | Behaviour |
+|---|---|
+| Rolls | Server RNG only. Common 55 / Uncommon 25 / Rare 12 / Epic 5 / Legendary 2 / Mythic 0.8 / Secret 0.2. Roll x1 (100 Coins), Roll x10 (900), Auto-Roll toggle. |
+| Pity | Guaranteed Epic or better on the 50th roll without one. Counter is persisted and shown. |
+| Shiny | 1% per roll, +25% stats, separate gold pixel model, separate badge in the index. |
+| Duplicates | +1 star on that tower (max 5, +12% damage per star). Extra duplicates pay Coins. |
+| Towers | 24 towers, 20 abilities, 3 upgrades each, 4 targeting modes, sell for 60% back. |
+| Enemies | 9 types (runner, tank, flyer, armored, healer, swarm, stealth, shielded, brute) + 4 bosses with enrage / summon / tower-stun / heal. |
+| Waves | 40 authored waves from data, boss waves at 10/20/30/40, endless after 40. Base has 20 hearts; a leak costs 1 (boss 5). |
+| Maps | 3 maps (Neon Circuit, Candy Rush, Volcano Core) with different paths, themes and build pads. Each player gets a private board. |
+| Economy | One Coin balance used for rolls and placement, Gems for premium, XP + levels (each level pays Gems). |
+| Meta | 7-day daily streak, 3 daily quests, 13 achievements, global top 50 best wave. |
+| Saves | DataStore with 5 retries, session lock, 60 s autosave, save on leave, save on `BindToClose`. |
+| Monetization | 4 game passes, 5 developer products, all ids in `Config.Monetization`; id `0` disables that path cleanly and shows "not for sale yet". |
+| Input | Mouse, touch and gamepad. Buttons are 44 px high minimum and every button has a `SelectionImageObject`. |
+
+---
+
+## 4. Owner setup in the Roblox dashboard
+
+All ids live in **one place**: `src/ReplicatedStorage/PixelRollersTD/Config.lua`,
+table `Config.Monetization`. They are `0` now, which turns each purchase path off without
+errors. After you create the items, paste the ids and rebuild.
+
+**Game passes** (`Config.Monetization.GamePasses`, field `id`):
+
+| key | What it does |
+|---|---|
+| `double_coins` | Doubles coins from every wave |
+| `auto_roll` | Unlocks the Auto-Roll toggle (free while its id is 0) |
+| `extra_slot` | 6th loadout slot |
+| `vip` | VIP badge on the HUD + 10% coins |
+
+**Developer products** (`Config.Monetization.Products`, field `id`):
+
+| key | What it does |
+|---|---|
+| `gems_small` / `gems_medium` / `gems_large` / `gems_mega` | Gem packs (100 / 550 / 1200 / 3000) |
+| `luck_potion` | 2x luck for 10 minutes |
+
+Other owner tasks:
+
+1. **Publish the place** (`File -> Publish to Roblox`). DataStores and `ProcessReceipt` only run
+   for a published experience.
+2. **Enable API services** for live saving (on by default in published games).
+3. **Configure the DataStores** if you use a restricted scope: `PixelRollersTD_Profile_v1`,
+   `PixelRollersTD_SessionLock_v1`, `PixelRollersTD_BestWave_v1`.
+4. **Optional:** set `Config.Event.enabled = true` and `Config.Event.towerId = "comet"` for the
+   limited-time banner that boosts one tower's roll weight. Set `endsAt` to a Unix time for a
+   countdown.
+5. **Tune** balance in `Towers.lua`, `Waves.lua`, `Enemies.lua` and `Config.Economy` — no code
+   changes needed elsewhere.
+
+---
+
+## 5. Testing checklist
+
+Automated (run here, no Roblox needed):
+
+- [x] `python3 build.py --check` — every script compiles with `luau-compile`, 43 scripts placed.
+- [x] `python3 build.py` — output parses as XML, 43 scripts each with a `Source`, 548,279 bytes.
+- [x] Data test harness (stubbed engine): 24 towers with 3 upgrades and all 20 abilities, rarity
+      spread, odds sum to 100, 13 enemies with 4 bosses, `Waves.Build(1..60)` valid with boss
+      waves at 10/20/30/40 and endless after 40, 3 maps with equal-width grids and axis-aligned
+      waypoints, profile repair on junk data, shared validators.
+- [x] Config key audit: every `Config.*` field used by any module exists.
+- [x] Require-path audit: every `script.Parent...` module reference resolves in the built tree.
+
+In Studio, please check (I could not run Studio here, so these are unverified):
+
+- [ ] The place opens without "Place Content Corrupted".
+- [ ] Server output shows the ready line; no red errors on join.
+- [ ] HUD: coins, gems, level/XP bar, pity, wave, hearts appear.
+- [ ] ROLL: x1 and x10 spend coins, the reels spin, cards show rarity glow, NEW and star tags
+      are right, Legendary+ shakes the screen and plays a sound.
+- [ ] Pity: after 49 non-Epic rolls the next roll is Epic or better.
+- [ ] Collection shows owned towers in colour and unowned ones silhouetted.
+- [ ] LOADOUT: equip up to 5 towers, save, and the bottom bar shows their cards.
+- [ ] Placement: tap a tower card, tap a green tile, tower appears, coins are spent.
+- [ ] Tower panel: tap a placed tower, upgrade, change targeting, sell for a refund.
+- [ ] START WAVE: enemies walk the path, towers fire, damage numbers appear, leaks cost hearts.
+- [ ] Wave 10 boss appears with the boss banner and a mechanic (speed burst / summons / stuns).
+- [ ] Wave clear pays coins and opens the 15 s intermission; START WAVE skips it.
+- [ ] Base reaching 0 shows the lost message and returns you to the build phase.
+- [ ] Wave 40 clear shows the victory message and wave 41 starts in endless mode.
+- [ ] Shop: gem packs and passes show "SOON" with id 0 and do not error when clicked.
+- [ ] Quests: progress advances from kills/waves/rolls/placements/upgrades; claim pays once.
+- [ ] Achievements: complete + claim pays once and shows a tick.
+- [ ] Daily: claim once per UTC day, streak advances, day 7 pays 1000 coins + 10 gems.
+- [ ] Leaderboard: top 50 loads (empty on a fresh game), your best wave is highlighted.
+- [ ] Rejoin: coins, gems, inventory, stars, shiny flags, pity, loadout, best wave are kept.
+- [ ] Two players: each has a private board, no shared towers or enemies.
+- [ ] Mobile: tap placement, large buttons, 0.8 UI scale below 640 px width.
+- [ ] Gamepad: D-pad/stick moves the placement cursor, A places, B cancels, all buttons reachable.
+- [ ] Performance: 60+ enemies plus 16 towers stays smooth on a phone.
+
+---
+
+## 6. Notes and limits
+
+- Enemies, projectiles, range rings and damage numbers are pooled. There is one `Heartbeat`
+  loop per service, never a loop per enemy or per tower.
+- Stealth enemies render semi-transparent and are targetable by every tower (no detector tower);
+  the behaviour is documented in `WaveService.lua`.
+- Sound effects use Roblox's built-in `rbxasset://sounds/*` files, so nothing must be uploaded.
+  Swap them for your own ids in `src/StarterPlayerScripts/PixelRollersTD/Effects.lua` and
+  `UI/RollScreen.lua` when you have them.
+- The leaderboard starts empty; it fills from real waves cleared.
+- `PixelRollersTD.rbxlx` is generated. Edit `src/` and rebuild; changes made in Studio are lost on
+  the next build.

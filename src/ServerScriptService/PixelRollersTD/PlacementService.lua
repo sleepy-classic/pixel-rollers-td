@@ -1,0 +1,346 @@
+--[[
+	PlacementService (ModuleScript, server only)
+	--------------------------------------------------------------------------
+	Validates and performs everything the player can do with a placed tower:
+
+	  * placement (loadout ownership, coins, buildable cell, occupied cell,
+	    tower cap, running match)
+	  * visual tower build (chunky voxel parts, no uploaded images)
+	  * upgrade / sell / targeting, delegated to CombatService so there is a
+	    single owner of combat state
+	  * per-player occupancy table so two towers can never share a cell
+
+	The client sends only `towerId` and `cellKey`. Every number that matters
+	(cost, cell validity, ownership) is resolved here.
+]]
+
+local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("PixelRollersTD")
+local Config = require(Shared:WaitForChild("Config"))
+local Util = require(Shared:WaitForChild("Util"))
+local Towers = require(Shared:WaitForChild("Towers"))
+local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
+local CombatService = require(script.Parent.CombatService)
+local WaveService = require(script.Parent.WaveService)
+local MapService = require(script.Parent.MapService)
+
+local PlacementService = {}
+
+local occupied = {}      -- [Player] = { [cellKey] = towerUid }
+local uidCounter = 0
+
+local CELL_TAG = "TDBuildCell"
+local TOWER_TAG = "TDTower"
+
+local function nextUid()
+	uidCounter += 1
+	return uidCounter
+end
+
+-- MapService stores `true` in `cells`, so the part is found once per board and
+-- cached. Placement then costs a table lookup, not a scan of every tagged part.
+local cellPartCache = setmetatable({}, { __mode = "k" }) -- [board folder] = { [cellKey] = part }
+
+local function boardCellIndex(mapInstance)
+	local cached = cellPartCache[mapInstance.folder]
+	if cached then
+		return cached
+	end
+	local index = {}
+	for _, part in ipairs(CollectionService:GetTagged(CELL_TAG)) do
+		if part:IsDescendantOf(mapInstance.folder) then
+			local key = part:GetAttribute("CellKey")
+			if key then
+				index[key] = part
+			end
+		end
+	end
+	cellPartCache[mapInstance.folder] = index
+	return index
+end
+
+-- Find the visual build pad for a cell so we can flag it as occupied for the
+-- client preview.
+local function cellPart(mapInstance, cellKey)
+	local entry = mapInstance.cells[cellKey]
+	if typeof(entry) == "Instance" then
+		return entry
+	end
+	return boardCellIndex(mapInstance)[cellKey]
+end
+
+-- ------------------------------------------------------------------ building --
+-- Build one tower model out of a few flat-colour parts. Shapes are deliberately
+-- chunky so the pixel look reads at a distance on a phone screen.
+local function buildTowerModel(record)
+	local tower = record.base
+	local colors = tower.colors or {}
+	local baseColor = colors.base or Color3.fromRGB(120, 124, 146)
+	local accent = colors.accent or Config.Palette.gold
+	if record.shiny then
+		-- Golden variant: everything turns metal and gold.
+		baseColor = Color3.fromRGB(226, 178, 62)
+		accent = Color3.fromRGB(255, 246, 200)
+	end
+
+	local model = Instance.new("Model")
+	model.Name = "Tower_" .. tostring(tower.id)
+
+	local origin = record.position
+	local function part(name, size, offset, color, material)
+		local piece = Instance.new("Part")
+		piece.Name = name
+		piece.Anchored = true
+		piece.CanCollide = false
+		piece.CanQuery = false
+		piece.CanTouch = false
+		piece.CastShadow = false
+		piece.Material = material or Enum.Material.SmoothPlastic
+		piece.Color = color
+		piece.Size = size
+		piece.TopSurface = Enum.SurfaceType.Smooth
+		piece.BottomSurface = Enum.SurfaceType.Smooth
+		piece.CFrame = CFrame.new(origin + offset)
+		piece.Parent = model
+		return piece
+	end
+
+	-- Every tower stands on the same plinth so the grid stays readable.
+	local plinth = part("Plinth", Vector3.new(6.4, 0.8, 6.4), Vector3.new(0, 0.4, 0), baseColor:lerp(Config.Palette.ink, 0.45))
+
+	local shape = tower.shape or "cube"
+	local top
+	if shape == "tall" then
+		part("Body", Vector3.new(3, 7, 3), Vector3.new(0, 4.3, 0), baseColor)
+		top = part("Crown", Vector3.new(2.2, 1.4, 2.2), Vector3.new(0, 8.4, 0), accent, Enum.Material.Neon)
+	elseif shape == "twin" then
+		part("BodyL", Vector3.new(2, 4.4, 2), Vector3.new(-1.6, 3, 0), baseColor)
+		part("BodyR", Vector3.new(2, 4.4, 2), Vector3.new(1.6, 3, 0), baseColor)
+		top = part("Crown", Vector3.new(4.6, 0.8, 2.4), Vector3.new(0, 5.4, 0), accent, Enum.Material.Neon)
+	elseif shape == "ring" then
+		part("Core", Vector3.new(2.6, 3, 2.6), Vector3.new(0, 2.3, 0), baseColor)
+		for index = 1, 8 do
+			local angle = (index / 8) * math.pi * 2
+			part(
+				"Ring" .. index,
+				Vector3.new(1, 1, 1),
+				Vector3.new(math.cos(angle) * 2.6, 3.4, math.sin(angle) * 2.6),
+				accent,
+				Enum.Material.Neon
+			)
+		end
+		top = part("Crown", Vector3.new(1.4, 1.4, 1.4), Vector3.new(0, 4.4, 0), accent, Enum.Material.Neon)
+	elseif shape == "spike" then
+		part("Body", Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
+		part("Body2", Vector3.new(2.4, 2, 2.4), Vector3.new(0, 4, 0), baseColor)
+		top = part("Crown", Vector3.new(1.2, 2.4, 1.2), Vector3.new(0, 6.2, 0), accent, Enum.Material.Neon)
+	elseif shape == "orb" then
+		part("Body", Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
+		part("Body2", Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), baseColor)
+		part("Body3", Vector3.new(3.4, 1.4, 3.4), Vector3.new(0, 4.5, 0), baseColor)
+		top = part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.8, 0), accent, Enum.Material.Neon)
+	else -- cube
+		part("Body", Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
+		top = part("Crown", Vector3.new(2.2, 1.4, 2.2), Vector3.new(0, 5, 0), accent, Enum.Material.Neon)
+	end
+
+	-- A small neon eye so every tower faces the same way and looks alive.
+	local eye = part("Eye", Vector3.new(1.8, 0.7, 0.4), Vector3.new(0, top.Position.Y - origin.Y - 1.1, -2.05), accent, Enum.Material.Neon)
+	eye.CFrame = CFrame.new(eye.Position)
+
+	model.PrimaryPart = plinth
+	model:SetAttribute("Uid", record.uid)
+	model:SetAttribute("TowerId", tower.id)
+	model:SetAttribute("OwnerUserId", record.owner and record.owner.UserId or 0)
+	CollectionService:AddTag(model, TOWER_TAG)
+	return model
+end
+
+-- ------------------------------------------------------------------ placement --
+-- place(player, towerId, cellKey) -> boolean, message
+function PlacementService.place(player, towerId, cellKey)
+	local profile = DataService.get(player)
+	if not profile then
+		return false, "Your save is still loading."
+	end
+	if type(towerId) ~= "string" or type(cellKey) ~= "string" then
+		return false, "Bad request."
+	end
+
+	local tower = Towers.byId[towerId]
+	if not tower then
+		return false, "Unknown tower."
+	end
+	if not profile.inventory[towerId] then
+		return false, "You do not own that tower."
+	end
+
+	-- The tower must be equipped in the current loadout.
+	local equipped = false
+	for _, id in ipairs(profile.loadout) do
+		if id == towerId then
+			equipped = true
+			break
+		end
+	end
+	if not equipped then
+		return false, "Equip that tower in your loadout first."
+	end
+
+	local match = WaveService.matchOf(player)
+	if not match or match.phase == "ended" then
+		return false, "Start a match first."
+	end
+
+	local board = MapService.current(player)
+	if not board then
+		return false, "No map for this match."
+	end
+
+	local owned = CombatService.towersOf(player)
+	if #owned >= Config.Gameplay.MaxTowers then
+		return false, "Tower limit reached (" .. tostring(Config.Gameplay.MaxTowers) .. ")."
+	end
+
+	local buildable, position = MapService.isBuildable(board, cellKey)
+	if not buildable or not position then
+		return false, "You cannot build there."
+	end
+	occupied[player] = occupied[player] or {}
+	if occupied[player][cellKey] then
+		return false, "That tile is taken."
+	end
+
+	local cost = math.max(0, math.floor(tonumber(tower.cost) or 0))
+	if not EconomyService.spendCoins(player, cost) then
+		return false, "Not enough coins."
+	end
+
+	local entry = profile.inventory[towerId] or {}
+	local record = {
+		uid = nextUid(),
+		owner = player,
+		towerId = towerId,
+		base = tower,
+		stars = entry.stars or 0,
+		shiny = entry.shiny == true,
+		level = 1,
+		cellKey = cellKey,
+		position = position,
+		costPaid = cost,
+		targeting = tower.targeting or "First",
+		kills = 0,
+	}
+
+	local ok, model = pcall(buildTowerModel, record)
+	if not ok or not model then
+		-- Refund if the build failed: the player must never lose coins to an error.
+		EconomyService.addCoins(player, cost)
+		warn("[PixelRollersTD] tower build failed: " .. tostring(model))
+		return false, "Could not build that tower."
+	end
+	record.model = model
+
+	occupied[player][cellKey] = record.uid
+	local pad = cellPart(board, cellKey)
+	if pad then
+		pad:SetAttribute("Occupied", true)
+	end
+
+	CombatService.register(record)
+	EconomyService.notePlace(player)
+	DataService.markDirty(player)
+	return true, tower.name .. " placed."
+end
+
+-- -------------------------------------------------------------- upgrade / sell --
+function PlacementService.upgrade(player, uid)
+	uid = tonumber(uid)
+	if not uid then
+		return false, "Bad request."
+	end
+	local ok, reason = CombatService.upgrade(player, uid)
+	if not ok then
+		local messages = {
+			["not yours"] = "That is not your tower.",
+			["maxed"] = "That tower is fully upgraded.",
+			["coins"] = "Not enough coins.",
+			["minion"] = "You cannot upgrade a minion.",
+		}
+		return false, messages[reason] or "Upgrade failed."
+	end
+	EconomyService.noteUpgrade(player)
+	DataService.markDirty(player)
+	return true, "Upgraded!"
+end
+
+function PlacementService.sell(player, uid)
+	uid = tonumber(uid)
+	if not uid then
+		return false, "Bad request."
+	end
+	local tower = CombatService.getTower(uid)
+	if not tower or tower.owner ~= player then
+		return false, "That is not your tower."
+	end
+	local cellKey = tower.cellKey
+	local ok, refund = CombatService.sell(player, uid)
+	if not ok then
+		return false, "Sell failed."
+	end
+	if occupied[player] and cellKey then
+		occupied[player][cellKey] = nil
+		local board = MapService.current(player)
+		local pad = board and cellPart(board, cellKey)
+		if pad then
+			pad:SetAttribute("Occupied", false)
+		end
+	end
+	DataService.markDirty(player)
+	return true, string.format("Sold for %d coins.", refund or 0)
+end
+
+function PlacementService.setTargeting(player, uid, mode)
+	uid = tonumber(uid)
+	if not uid or type(mode) ~= "string" then
+		return false, "Bad request."
+	end
+	local ok = CombatService.setTargeting(player, uid, mode)
+	return ok, ok and "Targeting updated." or "Could not change targeting."
+end
+
+-- Clear the whole board for a player. Called when a match stops.
+function PlacementService.clear(player)
+	CombatService.clear(player)
+	local board = MapService.current(player)
+	if board then
+		for cellKey in pairs(occupied[player] or {}) do
+			local pad = cellPart(board, cellKey)
+			if pad then
+				pad:SetAttribute("Occupied", false)
+			end
+		end
+	end
+	occupied[player] = {}
+end
+
+function PlacementService.occupiedCells(player)
+	return occupied[player] or {}
+end
+
+function PlacementService.playerRemoving(player)
+	occupied[player] = nil
+end
+
+-- When a match stops for any reason (leak, leave, victory screen restart) the
+-- board goes away with it. One listener, no per-tower cleanup code.
+WaveService.onMatchStopped.Event:Connect(function(player)
+	PlacementService.clear(player)
+end)
+
+Players.PlayerRemoving:Connect(PlacementService.playerRemoving)
+
+return PlacementService
