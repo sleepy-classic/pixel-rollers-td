@@ -316,6 +316,16 @@ function Hud.setScale(_scale)
 	applyLayout()
 end
 
+-- One bad property in one widget must never remove the whole HUD. Each part
+-- runs in its own pcall and logs its name, so the rest still builds.
+local function step(name, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[PixelRollersTD] HUD part failed: " .. name .. ": " .. tostring(err))
+	end
+	return ok
+end
+
 local function build()
 	gui = Theme.gui()
 	gui.IgnoreGuiInset = false
@@ -333,6 +343,7 @@ local function build()
 	rootScale.Parent = root
 
 	-- Round MENU button, top left.
+	step("menu button", function()
 	menuButton = Kit.action(root, {
 		Name = "Menu",
 		text = "MENU",
@@ -344,8 +355,10 @@ local function build()
 	})
 	menuButton.TextScaled = true
 	Hud.defaultButton = menuButton
+	end)
 
 	-- Top strip: coins, gems, wave, hearts.
+	step("top strip", function()
 	topStrip = Kit.panel(root, {
 		Name = "TopStrip",
 		size = UDim2.new(1, -100, 0, 56),
@@ -369,8 +382,10 @@ local function build()
 	gemText = chip(topStrip, 2, "Gems", Kit.colors.blue)
 	waveText = chip(topStrip, 3, "Wave", Kit.colors.white)
 	heartText = chip(topStrip, 4, "Hearts", Kit.colors.red)
+	end)
 
 	-- Bottom strip: five tower cards.
+	step("tower cards", function()
 	cardsFrame = Kit.make("Frame", {
 		Name = "Cards",
 		Size = UDim2.new(1, -248, 0, 84),
@@ -386,8 +401,10 @@ local function build()
 	cardList.Padding = UDim.new(0, 6)
 	cardList.SortOrder = Enum.SortOrder.LayoutOrder
 	cardList.Parent = cardsFrame
+	end)
 
 	-- One gold action button.
+	step("start button", function()
 	startButton = Kit.action(root, {
 		Name = "StartWave",
 		text = "START WAVE",
@@ -403,8 +420,10 @@ local function build()
 			Net.fire(Config.Remotes.StartWave)
 		end,
 	})
+	end)
 
 	-- Teaching hint: arrow back to the MENU (which holds ROLL).
+	step("roll hint", function()
 	hintBar = Kit.action(root, {
 		Name = "RollHint",
 		text = "<  ROLL A TOWER",
@@ -417,9 +436,12 @@ local function build()
 		end,
 	})
 	hintBar.Visible = false
+	end)
 
-	applyLayout()
-	refresh(State.get())
+	step("layout", applyLayout)
+	step("refresh", function()
+		refresh(State.get())
+	end)
 
 	if workspace.CurrentCamera then
 		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyLayout)
@@ -435,10 +457,17 @@ function Hud.start()
 	local ok, err = pcall(build)
 	if not ok then
 		warn("[PixelRollersTD] HUD build failed: " .. tostring(err))
-		return
+	end
+	if not root then
+		warn("[PixelRollersTD] HUD root is missing; the HUD cannot draw")
 	end
 
-	State.on(refresh)
+	State.on(function(snapshot)
+		local okRefresh, errRefresh = pcall(refresh, snapshot)
+		if not okRefresh then
+			warn("[PixelRollersTD] HUD refresh failed: " .. tostring(errRefresh))
+		end
+	end)
 end
 
 -- Kept for the old callers: Hud.openMenu() opens the menu sheet.

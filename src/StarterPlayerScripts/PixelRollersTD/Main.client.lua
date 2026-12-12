@@ -143,7 +143,7 @@ local MODULES = {
 	{ folder = "UI", name = "MapSheet" },
 	{ folder = nil, name = "Effects" },
 	-- Last two: the guided first join, then the path + layout self-check.
-	{ folder = nil, name = "Tutorial" },
+	{ folder = "UI", name = "Tutorial" },
 	{ folder = nil, name = "SelfCheck" },
 }
 

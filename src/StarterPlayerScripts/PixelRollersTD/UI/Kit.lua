@@ -190,28 +190,33 @@ function Kit.button(parent, props)
 		button.BackgroundTransparency = on and 0.12 or 0
 	end
 
-	button.MouseEnter:Connect(function()
+	-- Hover and press are colour and size only. No sound properties are set on
+	-- the button: members such as TouchTapIn / TouchTapOut and the old
+	-- MouseEnter sound were removed from Roblox, and connecting one of them
+	-- throws and kills the whole caller.
+	local function safeConnect(signalName, callback)
+		local signal = button[signalName]
+		if typeof(signal) == "RBXScriptSignal" then
+			signal:Connect(callback)
+		end
+	end
+
+	safeConnect("MouseEnter", function()
 		hovered(true)
 	end)
-	button.MouseLeave:Connect(function()
+	safeConnect("MouseLeave", function()
 		hovered(false)
 	end)
-	button.SelectionGained:Connect(function()
+	safeConnect("SelectionGained", function()
 		hovered(true)
 	end)
-	button.SelectionLost:Connect(function()
+	safeConnect("SelectionLost", function()
 		hovered(false)
 	end)
-	button.MouseButton1Down:Connect(function()
+	safeConnect("MouseButton1Down", function()
 		pressed(true)
 	end)
-	button.MouseButton1Up:Connect(function()
-		pressed(false)
-	end)
-	button.TouchTapIn:Connect(function()
-		pressed(true)
-	end)
-	button.TouchTapOut:Connect(function()
+	safeConnect("MouseButton1Up", function()
 		pressed(false)
 	end)
 

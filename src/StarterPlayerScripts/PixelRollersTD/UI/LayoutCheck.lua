@@ -204,6 +204,14 @@ function LayoutCheck.run(viewport)
 		end
 	end
 
+	-- A HUD that failed to build leaves almost nothing to measure. That is a
+	-- failure, not a pass: the earlier run reported PASS with 1 object.
+	if #objects < 10 then
+		table.insert(problems, string.format(
+			"only %d visible objects: the HUD (or a sheet) did not build", #objects
+		))
+	end
+
 	if #problems == 0 then
 		print(string.format("[PRTD Layout] PASS: %d objects inside %dx%d", #objects, size.X, size.Y))
 		return true, problems

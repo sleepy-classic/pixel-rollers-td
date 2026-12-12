@@ -8805,7 +8805,7 @@ local MODULES = {
 	{ folder = "UI", name = "MapSheet" },
 	{ folder = nil, name = "Effects" },
 	-- Last two: the guided first join, then the path + layout self-check.
-	{ folder = nil, name = "Tutorial" },
+	{ folder = "UI", name = "Tutorial" },
 	{ folder = nil, name = "SelfCheck" },
 }
 
@@ -9177,10 +9177,15 @@ local CLIENT_SCRIPTS = {
 }
 
 local CLIENT_UI = {
-	"Theme", "Screens", "Notify", "Hud", "Settings", "Placement",
-	"TowerPanel", "RollScreen", "Collection", "Loadout", "Shop",
-	"Quests", "Achievements", "Leaderboard", "Daily", "State", "Effects",
+	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "Settings",
+	"Placement", "TowerPanel", "RollScreen", "Collection", "Loadout",
+	"Shop", "Quests", "Achievements", "Leaderboard", "Daily", "State",
+	"Effects", "MenuSheet", "MapSheet", "Tutorial", "LayoutCheck",
 }
+
+-- Every ModuleScript under PixelRollersTD (3 at the root + 23 in UI). A module
+-- that is not in the lists above still cannot hide from this total.
+local EXPECTED_MODULES = 26
 
 local function resolve(path)
 	local head, rest = string.match(path, "^([^%.]+)%.?(.*)$")
@@ -9258,6 +9263,25 @@ function SelfCheck.run()
 		end
 	else
 		table.insert(missing, "ReplicatedStorage.PixelRollersTD.Config  (could not be required)")
+	end
+
+	-- Hard count: a missing module must fail the check even if the name list is
+	-- stale, which is how Tutorial went unnoticed once.
+	checked += 1
+	local clientFolder = resolve(CLIENT_ROOT)
+	local moduleCount = 0
+	if clientFolder then
+		for _, item in ipairs(clientFolder:GetDescendants()) do
+			if item:IsA("ModuleScript") then
+				moduleCount += 1
+			end
+		end
+	end
+	if moduleCount ~= EXPECTED_MODULES then
+		table.insert(missing, string.format(
+			"client ModuleScript count is %d, expected %d (a module is missing from the build)",
+			moduleCount, EXPECTED_MODULES
+		))
 	end
 
 	-- The shared ScreenGui the UI modules draw into.
@@ -10636,6 +10660,16 @@ function Hud.setScale(_scale)
 	applyLayout()
 end
 
+-- One bad property in one widget must never remove the whole HUD. Each part
+-- runs in its own pcall and logs its name, so the rest still builds.
+local function step(name, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[PixelRollersTD] HUD part failed: " .. name .. ": " .. tostring(err))
+	end
+	return ok
+end
+
 local function build()
 	gui = Theme.gui()
 	gui.IgnoreGuiInset = false
@@ -10653,6 +10687,7 @@ local function build()
 	rootScale.Parent = root
 
 	-- Round MENU button, top left.
+	step("menu button", function()
 	menuButton = Kit.action(root, {
 		Name = "Menu",
 		text = "MENU",
@@ -10664,8 +10699,10 @@ local function build()
 	})
 	menuButton.TextScaled = true
 	Hud.defaultButton = menuButton
+	end)
 
 	-- Top strip: coins, gems, wave, hearts.
+	step("top strip", function()
 	topStrip = Kit.panel(root, {
 		Name = "TopStrip",
 		size = UDim2.new(1, -100, 0, 56),
@@ -10689,8 +10726,10 @@ local function build()
 	gemText = chip(topStrip, 2, "Gems", Kit.colors.blue)
 	waveText = chip(topStrip, 3, "Wave", Kit.colors.white)
 	heartText = chip(topStrip, 4, "Hearts", Kit.colors.red)
+	end)
 
 	-- Bottom strip: five tower cards.
+	step("tower cards", function()
 	cardsFrame = Kit.make("Frame", {
 		Name = "Cards",
 		Size = UDim2.new(1, -248, 0, 84),
@@ -10706,8 +10745,10 @@ local function build()
 	cardList.Padding = UDim.new(0, 6)
 	cardList.SortOrder = Enum.SortOrder.LayoutOrder
 	cardList.Parent = cardsFrame
+	end)
 
 	-- One gold action button.
+	step("start button", function()
 	startButton = Kit.action(root, {
 		Name = "StartWave",
 		text = "START WAVE",
@@ -10723,8 +10764,10 @@ local function build()
 			Net.fire(Config.Remotes.StartWave)
 		end,
 	})
+	end)
 
 	-- Teaching hint: arrow back to the MENU (which holds ROLL).
+	step("roll hint", function()
 	hintBar = Kit.action(root, {
 		Name = "RollHint",
 		text = "<  ROLL A TOWER",
@@ -10737,9 +10780,12 @@ local function build()
 		end,
 	})
 	hintBar.Visible = false
+	end)
 
-	applyLayout()
-	refresh(State.get())
+	step("layout", applyLayout)
+	step("refresh", function()
+		refresh(State.get())
+	end)
 
 	if workspace.CurrentCamera then
 		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyLayout)
@@ -10755,10 +10801,17 @@ function Hud.start()
 	local ok, err = pcall(build)
 	if not ok then
 		warn("[PixelRollersTD] HUD build failed: " .. tostring(err))
-		return
+	end
+	if not root then
+		warn("[PixelRollersTD] HUD root is missing; the HUD cannot draw")
 	end
 
-	State.on(refresh)
+	State.on(function(snapshot)
+		local okRefresh, errRefresh = pcall(refresh, snapshot)
+		if not okRefresh then
+			warn("[PixelRollersTD] HUD refresh failed: " .. tostring(errRefresh))
+		end
+	end)
 end
 
 -- Kept for the old callers: Hud.openMenu() opens the menu sheet.
@@ -10973,28 +11026,33 @@ function Kit.button(parent, props)
 		button.BackgroundTransparency = on and 0.12 or 0
 	end
 
-	button.MouseEnter:Connect(function()
+	-- Hover and press are colour and size only. No sound properties are set on
+	-- the button: members such as TouchTapIn / TouchTapOut and the old
+	-- MouseEnter sound were removed from Roblox, and connecting one of them
+	-- throws and kills the whole caller.
+	local function safeConnect(signalName, callback)
+		local signal = button[signalName]
+		if typeof(signal) == "RBXScriptSignal" then
+			signal:Connect(callback)
+		end
+	end
+
+	safeConnect("MouseEnter", function()
 		hovered(true)
 	end)
-	button.MouseLeave:Connect(function()
+	safeConnect("MouseLeave", function()
 		hovered(false)
 	end)
-	button.SelectionGained:Connect(function()
+	safeConnect("SelectionGained", function()
 		hovered(true)
 	end)
-	button.SelectionLost:Connect(function()
+	safeConnect("SelectionLost", function()
 		hovered(false)
 	end)
-	button.MouseButton1Down:Connect(function()
+	safeConnect("MouseButton1Down", function()
 		pressed(true)
 	end)
-	button.MouseButton1Up:Connect(function()
-		pressed(false)
-	end)
-	button.TouchTapIn:Connect(function()
-		pressed(true)
-	end)
-	button.TouchTapOut:Connect(function()
+	safeConnect("MouseButton1Up", function()
 		pressed(false)
 	end)
 
@@ -11421,6 +11479,14 @@ function LayoutCheck.run(viewport)
 				end
 			end
 		end
+	end
+
+	-- A HUD that failed to build leaves almost nothing to measure. That is a
+	-- failure, not a pass: the earlier run reported PASS with 1 object.
+	if #objects < 10 then
+		table.insert(problems, string.format(
+			"only %d visible objects: the HUD (or a sheet) did not build", #objects
+		))
 	end
 
 	if #problems == 0 then

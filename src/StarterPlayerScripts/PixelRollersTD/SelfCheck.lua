@@ -44,10 +44,15 @@ local CLIENT_SCRIPTS = {
 }
 
 local CLIENT_UI = {
-	"Theme", "Screens", "Notify", "Hud", "Settings", "Placement",
-	"TowerPanel", "RollScreen", "Collection", "Loadout", "Shop",
-	"Quests", "Achievements", "Leaderboard", "Daily", "State", "Effects",
+	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "Settings",
+	"Placement", "TowerPanel", "RollScreen", "Collection", "Loadout",
+	"Shop", "Quests", "Achievements", "Leaderboard", "Daily", "State",
+	"Effects", "MenuSheet", "MapSheet", "Tutorial", "LayoutCheck",
 }
+
+-- Every ModuleScript under PixelRollersTD (3 at the root + 23 in UI). A module
+-- that is not in the lists above still cannot hide from this total.
+local EXPECTED_MODULES = 26
 
 local function resolve(path)
 	local head, rest = string.match(path, "^([^%.]+)%.?(.*)$")
@@ -125,6 +130,25 @@ function SelfCheck.run()
 		end
 	else
 		table.insert(missing, "ReplicatedStorage.PixelRollersTD.Config  (could not be required)")
+	end
+
+	-- Hard count: a missing module must fail the check even if the name list is
+	-- stale, which is how Tutorial went unnoticed once.
+	checked += 1
+	local clientFolder = resolve(CLIENT_ROOT)
+	local moduleCount = 0
+	if clientFolder then
+		for _, item in ipairs(clientFolder:GetDescendants()) do
+			if item:IsA("ModuleScript") then
+				moduleCount += 1
+			end
+		end
+	end
+	if moduleCount ~= EXPECTED_MODULES then
+		table.insert(missing, string.format(
+			"client ModuleScript count is %d, expected %d (a module is missing from the build)",
+			moduleCount, EXPECTED_MODULES
+		))
 	end
 
 	-- The shared ScreenGui the UI modules draw into.
