@@ -132,6 +132,8 @@ local function buildState(player)
 		loadoutSlots = loadoutSlots(player),
 		pity = profile.pity,
 		bestWave = profile.bestWave,
+		mapBests = profile.mapBests or {},
+		endlessBests = profile.endlessBests or {},
 		totalRolls = profile.totalRolls,
 		totalKills = profile.totalKills,
 		luckMult = luckSeconds > 0 and (profile.luckMult or 1) or 1,
@@ -175,6 +177,12 @@ local function buildState(player)
 			endless = matchState.endless,
 			waveReward = matchState.waveReward,
 			nextWave = matchState.nextWave,
+			-- In-match controls. WaveService owns these; copy them only when
+			-- they exist so an older match record cannot invent a value.
+			speed = matchState.speed,
+			autoNext = matchState.autoNext,
+			preview = matchState.preview,
+			modifier = matchState.modifier,
 			towers = towersFor(player),
 		}
 	else
@@ -387,6 +395,39 @@ function RemoteService.init()
 	-- ---------------------------------------------------------------- match --
 	handler(Config.Remotes.StartWave, "StartWave", function(player)
 		startMatch(player)
+	end)
+
+	handler(Config.Remotes.SetSpeed, "SetSpeed", function(player, speed)
+		local value = tonumber(speed)
+		if not value then
+			return
+		end
+		local allowed = false
+		for _, option in ipairs(Config.Gameplay.SpeedOptions or { 1, 2 }) do
+			if value == option then
+				allowed = true
+				break
+			end
+		end
+		if not allowed or type(WaveService.setSpeed) ~= "function" then
+			return
+		end
+		local ok, message = WaveService.setSpeed(player, value)
+		if not ok then
+			notify(player, message or "Speed not changed.", "bad")
+		end
+		schedule(player, 0.15)
+	end)
+
+	handler(Config.Remotes.AutoNext, "AutoNext", function(player, enabled)
+		if type(enabled) ~= "boolean" or type(WaveService.setAutoNext) ~= "function" then
+			return
+		end
+		local ok, message = WaveService.setAutoNext(player, enabled)
+		if not ok then
+			notify(player, message or "Auto-start not changed.", "bad")
+		end
+		schedule(player, 0.15)
 	end)
 
 	handler(Config.Remotes.SetMap, "SetMap", function(player, mapId)

@@ -246,6 +246,7 @@ local function makeMap(definition)
 		order = definition.order,
 		difficulty = definition.difficulty,
 		desc = definition.desc,
+		modifier = definition.modifier,
 		theme = definition.theme,
 		style = definition.style,
 		origin = ORIGIN,
@@ -274,6 +275,19 @@ Maps.list = {
 		desc = "A long glitching circuit board. Wide lanes reward splash towers.",
 		style = "neon",
 		padKeep = 88,
+		-- Map modifier: shown on the map card and applied by the server.
+		-- enemySpeed / waveCoins / towerDamage are multipliers; burn is a DoT
+		-- applied to every enemy when it spawns.
+		modifier = {
+			id = "overclock",
+			name = "OVERCLOCK",
+			short = "Enemies move 12% faster.",
+			desc = "The circuit overclocks every enemy: +12% move speed, no extra pay.",
+			enemySpeed = 1.12,
+			waveCoins = 1.0,
+			towerDamage = 1.0,
+			burn = nil,
+		},
 		corners = {
 			{ 1, 4 }, { 22, 4 }, { 22, 9 }, { 4, 9 }, { 4, 15 }, { 21, 15 }, { 21, 21 }, { 12, 21 },
 		},
@@ -314,6 +328,16 @@ Maps.list = {
 		desc = "Four sharp turns through a sugar factory. Chokepoints everywhere.",
 		style = "candy",
 		padKeep = 85,
+		modifier = {
+			id = "sugarrush",
+			name = "SUGAR RUSH",
+			short = "+25% wave coins, towers deal 10% less.",
+			desc = "The factory pays well and builds cheap: +25% wave coins, -10% tower damage.",
+			enemySpeed = 1.0,
+			waveCoins = 1.25,
+			towerDamage = 0.9,
+			burn = nil,
+		},
 		corners = {
 			{ 1, 3 }, { 20, 3 }, { 20, 8 }, { 6, 8 }, { 6, 13 }, { 20, 13 }, { 20, 18 }, { 5, 18 }, { 5, 23 }, { 13, 23 },
 		},
@@ -354,6 +378,16 @@ Maps.list = {
 		desc = "A spiral down into the caldera. Every pad watches the whole climb.",
 		style = "volcano",
 		padKeep = 62,
+		modifier = {
+			id = "caldera",
+			name = "CALDERA",
+			short = "Enemies burn for 8 HP/s for 3 s.",
+			desc = "The caldera sets every enemy alight: 8 damage per second for 3 seconds.",
+			enemySpeed = 1.0,
+			waveCoins = 1.0,
+			towerDamage = 1.0,
+			burn = { dps = 8, duration = 3 },
+		},
 		corners = {
 			{ 1, 1 }, { 24, 1 }, { 24, 24 }, { 4, 24 }, { 4, 6 }, { 20, 6 }, { 20, 19 }, { 9, 19 },
 			{ 9, 11 }, { 15, 11 }, { 15, 15 }, { 12, 15 }, { 12, 13 },
@@ -392,6 +426,24 @@ for _, map in ipairs(Maps.list) do
 end
 
 Maps.default = "neon"
+
+-- Never nil: a map without a modifier returns a harmless 1x entry, so the
+-- server can multiply by these fields without a nil check at every site.
+Maps.NO_MODIFIER = {
+	id = "none",
+	name = "NO MODIFIER",
+	short = "Standard rules.",
+	desc = "Standard rules.",
+	enemySpeed = 1,
+	waveCoins = 1,
+	towerDamage = 1,
+	burn = nil,
+}
+
+function Maps.modifierOf(id)
+	local map = Maps.byId[id]
+	return (map and map.modifier) or Maps.NO_MODIFIER
+end
 
 function Maps.get(id)
 	return Maps.byId[id] or Maps.byId[Maps.default]

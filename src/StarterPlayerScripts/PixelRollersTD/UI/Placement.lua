@@ -264,6 +264,18 @@ local function buildPreviewParts(tower)
 		part(Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
 		part(Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
+	elseif shape == "dome" then
+		part(Vector3.new(4.4, 2.2, 4.4), Vector3.new(0, 2.0, 0), baseColor)
+		part(Vector3.new(4.0, 1.0, 4.0), Vector3.new(0, 3.4, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(3.0, 1.0, 3.0), Vector3.new(0, 4.3, 0), baseColor:Lerp(accentColor, 0.25), Enum.Material.Metal)
+		part(Vector3.new(1.2, 1.8, 1.2), Vector3.new(0, 6.2, 0), accentColor, Enum.Material.Neon)
+	elseif shape == "wide" then
+		part(Vector3.new(6.0, 1.6, 4.4), Vector3.new(0, 1.7, 0), baseColor)
+		part(Vector3.new(1.0, 1.2, 4.6), Vector3.new(-2.6, 0.8, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(1.0, 1.2, 4.6), Vector3.new(2.6, 0.8, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(2.4, 1.2, 2.4), Vector3.new(0, 3.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(0.9, 0.9, 4.0), Vector3.new(0, 3.4, -2.4), darkTrim, Enum.Material.Metal, Enum.PartType.Block, CFrame.Angles(math.rad(-20), 0, 0))
+		part(Vector3.new(1.6, 0.6, 1.6), Vector3.new(0, 3.9, 0), accentColor, Enum.Material.Neon)
 	else -- cube
 		part(Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
 		part(Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, Enum.Material.Metal)

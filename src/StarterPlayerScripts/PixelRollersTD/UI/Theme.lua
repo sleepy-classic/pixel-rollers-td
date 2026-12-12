@@ -437,6 +437,26 @@ local PATTERNS = {
 		"..aaaa..",
 		"........",
 	},
+	dome = {
+		"...aa...",
+		"..aaaa..",
+		".abbbba.",
+		".bbbbbb.",
+		"abbbbbba",
+		"abbbbbba",
+		".bbddbb.",
+		"..dddd..",
+	},
+	wide = {
+		"........",
+		"..aaaa..",
+		".abbbba.",
+		"abbbbbba",
+		"abbbbbba",
+		".bbbbbb.",
+		".dddddd.",
+		".d.dd.d.",
+	},
 }
 
 local iconCache = {}

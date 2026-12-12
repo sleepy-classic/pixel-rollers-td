@@ -24,12 +24,12 @@ unzip -o /tmp/rojo.zip -d tools && chmod +x tools/rojo
 Then build:
 
 ```bash
-python3 build.py            # rojo build -> PixelRollersTD.rbxlx (~506 KB) + PixelRollersTD.rbxl
+python3 build.py            # rojo build -> PixelRollersTD.rbxlx (~563 KB) + PixelRollersTD.rbxl
 tools/rojo build default.project.json -o PixelRollersTD.rbxlx   # the raw command
 python3 build.py --check    # build to a temp file and verify only
 ```
 
-`build.py` also fails if the place is not what the game needs: 43 scripts, all inside a service,
+`build.py` also fails if the place is not what the game needs: 51 scripts, all inside a service,
 all with a non-empty `Source`, and all seven services present.
 
 1. Open Roblox Studio.
@@ -68,9 +68,9 @@ ReplicatedStorage
 └── PixelRollersTD                  (Folder, shared modules)
     ├── Config        tunables, remote names, game pass / product ids
     ├── Rarities      rarity table, odds, pity rule, shiny rule
-    ├── Towers        24 tower definitions + stat helpers
-    ├── Enemies       9 enemy types + 4 bosses
-    ├── Waves         40 authored waves + endless scaling + Waves.Build(n)
+    ├── Towers        31 tower definitions + stat helpers + max-level specials
+    ├── Enemies       14 enemy types + 5 bosses
+    ├── Waves         40 authored waves + endless scaling + Waves.Build(n) + Waves.preview(n)
     ├── Maps          3 maps: grid, waypoints, theme, decor
     ├── Profile       profile shape, defaults, repair, XP curve
     ├── Schema        shared validators for the client/server boundary
@@ -131,13 +131,15 @@ exact instance names, so no `require` path changes. File suffixes set the class:
 | Pity | Guaranteed Epic or better on the 50th roll without one. Counter is persisted and shown. |
 | Shiny | 1% per roll, +25% stats, separate gold pixel model, separate badge in the index. |
 | Duplicates | +1 star on that tower (max 5, +12% damage per star). Extra duplicates pay Coins. |
-| Towers | 24 towers, 20 abilities, 3 upgrades each, 4 targeting modes, sell for 60% back. |
-| Enemies | 9 types (runner, tank, flyer, armored, healer, swarm, stealth, shielded, brute) + 4 bosses with enrage / summon / tower-stun / heal. |
-| Waves | 40 authored waves from data, boss waves at 10/20/30/40, endless after 40. Base has 20 hearts; a leak costs 1 (boss 5). |
-| Maps | 3 maps (Neon Circuit, Candy Rush, Volcano Core) with different paths, themes and build pads. Each player gets a private board. |
+| Towers | 31 towers, 27 abilities, 3 upgrades each plus one named special at level 4, 4 targeting modes, sell for 60% back. |
+| Enemies | 14 types (runner, tank, flyer, armored, healer, swarm, stealth, shielded, brute, splitter, wisp, juggernaut, warden, leech) + 5 bosses with enrage / summon / tower-stun / heal / jam. Each type names its counter. |
+| Waves | 40 authored waves from data, boss waves at 10/20/30/40, endless after 40 with a boss every 10. Base has 20 hearts; a leak costs 1 (boss 5-10). |
+| Maps | 3 maps (Neon Circuit, Candy Rush, Volcano Core) with different paths, themes and build pads. Each has a modifier shown on its card and applied on the server: Overclock (+12% enemy speed), Sugar Rush (+25% coins, -10% tower damage), Caldera (enemies burn 8 HP/s for 3 s). Each player gets a private board. |
+| Match controls | 2x speed toggle, next-wave preview strip, AUTO NEXT (queues the next wave), START NOW during the build phase, sell and upgrade from the tower panel. |
+| End screen | When the base falls the client shows the wave reached, the best wave and RETRY / CHANGE MAP. |
 | Economy | One Coin balance used for rolls and placement, Gems for premium, XP + levels (each level pays Gems). |
 | Meta | 7-day daily streak, 3 daily quests, 13 achievements, global top 50 best wave. |
-| Saves | DataStore with 5 retries, session lock, 60 s autosave, save on leave, save on `BindToClose`. |
+| Saves | DataStore with 5 retries, session lock, 60 s autosave, save on leave, save on `BindToClose`. Coins, gems, owned towers, loadout, per-map bests and endless bests survive a rejoin. |
 | Monetization | 4 game passes, 5 developer products, all ids in `Config.Monetization`; id `0` disables that path cleanly and shows "not for sale yet". |
 | Input | Mouse, touch and gamepad. Buttons are 44 px high minimum and every button has a `SelectionImageObject`. |
 
@@ -184,19 +186,23 @@ Other owner tasks:
 
 Automated (run here, no Roblox needed):
 
-- [x] `python3 build.py` — Rojo 7.7.1 exits 0 and writes `PixelRollersTD.rbxlx` (506,452 bytes)
-      and `PixelRollersTD.rbxl` (197,110 bytes).
+- [x] `python3 build.py` — Rojo 7.7.1 exits 0 and writes `PixelRollersTD.rbxlx` (563,243 bytes)
+      and `PixelRollersTD.rbxl` (230,349 bytes).
 - [x] Built place check — 43 scripts, every one inside a service, and every built `Source` matches
       its `.lua` file byte for byte (489,946 bytes of Luau). Workspace, Lighting, ReplicatedStorage,
       ServerScriptService, ServerStorage, StarterPlayer and StarterGui are all present.
 - [x] `luau-compile` passes on all 51 source files.
-- [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 260 / 289 / 346
-      parts with a `Ground` slab, `SpawnLintel`, `BaseCrystal`, 139-162 tagged build pads and
-      9-14 waypoints. Exit 0. Run it with `lune run tools/maptest.lua`.
-- [x] Data test harness (stubbed engine): 24 towers with 3 upgrades and all 20 abilities, rarity
-      spread, odds sum to 100, 13 enemies with 4 bosses, `Waves.Build(1..60)` valid with boss
-      waves at 10/20/30/40 and endless after 40, 3 maps with equal-width grids and axis-aligned
-      waypoints, profile repair on junk data, shared validators.
+- [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 448 / 484 / 554
+      parts with a `Ground` slab, `SpawnLintel`, `BaseCrystal`, `MapModifier`, 139-162 tagged
+      build pads and 9-14 waypoints. Exit 0. Run it with `lune run tools/maptest.lua`.
+- [x] `tools/balancesim.lua` (headless): 31 towers, 27 abilities, three upgrades and a special
+      each, 19 enemies (14 normal + 5 bosses) each with a counter, waves 1-60 with boss waves at
+      10/20/30/40/50/60, three map modifiers, no 3x health spike in waves 1-40. Exit 0.
+      Run it with `lune run tools/balancesim.lua`.
+- [x] Data test harness (stubbed engine): 31 towers with 3 upgrades, a special and all 27
+      abilities, rarity spread, odds sum to 100, 19 enemies with 5 bosses, `Waves.Build(1..60)`
+      valid with boss waves at 10/20/30/40 and every 10th endless wave, 3 maps with equal-width
+      grids, axis-aligned waypoints and a modifier, profile repair on junk data, shared validators.
 - [x] Config key audit: every `Config.*` field used by any module exists.
 - [x] Require-path audit: every `script.Parent...` module reference resolves in the built tree.
 
@@ -222,6 +228,11 @@ In Studio, please check (I could not run Studio here, so these are unverified):
 - [ ] Wave clear pays coins and opens the 15 s intermission; START WAVE skips it.
 - [ ] Base reaching 0 shows the lost message and returns you to the build phase.
 - [ ] Wave 40 clear shows the victory message and wave 41 starts in endless mode.
+- [ ] `[PRTD Content] towers=31 enemyTypes=19 maps=3` prints at server boot.
+- [ ] Map cards show their modifier before PLAY; the modifier is applied on the server.
+- [ ] 2x speed doubles enemy movement and tower fire; the preview strip names the next wave.
+- [ ] AUTO NEXT queues the next wave; the end screen shows when the base falls, RETRY works.
+- [ ] Rejoin keeps map bests and endless bests.
 - [ ] Shop: gem packs and passes show "SOON" with id 0 and do not error when clicked.
 - [ ] Quests: progress advances from kills/waves/rolls/placements/upgrades; claim pays once.
 - [ ] Achievements: complete + claim pays once and shows a tick.

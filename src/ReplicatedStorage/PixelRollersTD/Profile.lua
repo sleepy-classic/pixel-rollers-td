@@ -35,6 +35,9 @@ function Profile.new()
 		purchases = {},           -- [PurchaseId] = true, keeps receipts idempotent
 		pity = 0,
 		bestWave = 0,
+		-- Highest designed wave per map, and highest endless wave per map.
+		mapBests = {},
+		endlessBests = {},
 		totalRolls = 0,
 		totalKills = 0,
 		luckUntil = 0,
@@ -89,6 +92,27 @@ function Profile.repair(raw)
 	number("totalKills", profile.totalKills, 0)
 	number("luckUntil", profile.luckUntil, 0)
 	number("luckMult", profile.luckMult, 1, 10)
+
+	-- Per-map bests: string keys (map ids), whole numbers clamped to a sane
+	-- range. Junk entries are dropped instead of failing the whole load.
+	local function repairBests(key)
+		local source = raw[key]
+		if type(source) ~= "table" then
+			return
+		end
+		local count = 0
+		for mapId, value in pairs(source) do
+			if type(mapId) == "string" and #mapId > 0 and #mapId <= 16 and count < 20 then
+				local best = tonumber(value)
+				if best and best == best then
+					profile[key][mapId] = math.clamp(math.floor(best), 0, 10000)
+					count += 1
+				end
+			end
+		end
+	end
+	repairBests("mapBests")
+	repairBests("endlessBests")
 
 	if type(raw.inventory) == "table" then
 		for towerId, entry in pairs(raw.inventory) do

@@ -78,8 +78,34 @@ local function resolve(path)
 	return node
 end
 
+-- One line the owner can read in the log to confirm what the server loaded.
+-- Counts come from the data tables, never from a hard-coded number.
+function SelfCheck.content()
+	local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	local function count(name)
+		if not package then
+			return 0
+		end
+		local module = package:FindFirstChild(name)
+		if not module then
+			return 0
+		end
+		local ok, data = pcall(require, module)
+		if not ok or type(data) ~= "table" or type(data.list) ~= "table" then
+			return 0
+		end
+		return #data.list
+	end
+	local towers = count("Towers")
+	local enemies = count("Enemies")
+	local maps = count("Maps")
+	print(string.format("[PRTD Content] towers=%d enemyTypes=%d maps=%d", towers, enemies, maps))
+	return towers, enemies, maps
+end
+
 function SelfCheck.run()
 	local missing = {}
+	SelfCheck.content()
 	local checked = 0
 
 	local function expect(path, className)

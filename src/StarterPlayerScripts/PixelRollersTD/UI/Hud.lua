@@ -52,6 +52,19 @@ local cardButtons = {}
 local cardKey = ""
 local started = false
 
+-- In-match additions. They live in empty space (bottom left) and in the slot
+-- the teaching hint uses, so the fixed phone layout never moves.
+local speedButton
+local previewBar
+local previewText
+local hasLoadout = false
+local endScreen
+local endPanel
+local endTitle
+local endWave
+local endBest
+local endNote
+
 Hud.defaultButton = nil
 
 -- ------------------------------------------------------------------- motion --
@@ -339,6 +352,29 @@ local function applyLayout()
 		end
 	end
 
+	-- 2x speed: bottom left, same padding as START, never under it. At 392 px
+	-- it ends at ~137 px and START begins at ~153 px.
+	if speedButton then
+		speedButton.Size = UDim2.new(0.34, -8, 0, 64)
+		speedButton.Position = UDim2.new(0, 12, 1, -pad)
+		speedButton.AnchorPoint = Vector2.new(0, 1)
+	end
+
+	-- Wave preview: the hint slot, 8 px above the cards. Only one of the two
+	-- bars is ever visible, so they cannot overlap.
+	if previewBar then
+		previewBar.Size = UDim2.new(1, -24, 0, 40)
+		previewBar.Position = UDim2.new(0, 12, 1, -(cardsLift + 84 + 8))
+		previewBar.AnchorPoint = Vector2.new(0, 1)
+	end
+
+	if endPanel then
+		local scale = endPanel:FindFirstChild("EndScale")
+		if scale then
+			scale.Scale = math.clamp((target.Y - 40) / 380, 0.6, 1)
+		end
+	end
+
 	for label in pairs(chipWords) do
 		label.Text = chipText(label)
 	end
@@ -374,6 +410,7 @@ local function buildCards(state)
 			break
 		end
 	end
+	hasLoadout = hasAny
 
 	for index = 1, 5 do
 		local towerId = list[index]
@@ -440,6 +477,89 @@ local function buildCards(state)
 end
 
 -- ------------------------------------------------------------------ refresh --
+-- "NEXT 4 Runner · 2 Tank" from the server preview. Never longer than the
+-- bar: long waves are cut at three groups plus a +N tail.
+local function previewLine(preview)
+	local parts = {}
+	for index = 1, math.min(#preview, 3) do
+		local entry = preview[index]
+		if type(entry) == "table" then
+			local name = tostring(entry.name or entry.id or "ENEMY")
+			local count = math.floor(tonumber(entry.count) or 1)
+			parts[#parts + 1] = string.format("%d %s", count, name)
+		end
+	end
+	local extra = #preview - 3
+	if extra > 0 then
+		parts[#parts + 1] = string.format("+%d", extra)
+	end
+	if #parts == 0 then
+		return "NEXT WAVE"
+	end
+	return "NEXT  " .. table.concat(parts, "  ·  ")
+end
+
+local function refreshSpeed(match)
+	if not speedButton then
+		return
+	end
+	local speed = tonumber(match and match.speed) or 1
+	if not match then
+		speedButton.Visible = false
+		return
+	end
+	speedButton.Visible = true
+	speedButton.Text = string.format("SPEED %dx", speed)
+	speedButton.TextColor3 = speed >= 2 and Kit.colors.gold or Kit.colors.text
+end
+
+local function refreshPreview(match)
+	if not previewBar then
+		return
+	end
+	local preview = match and match.preview
+	local show = hasLoadout and match ~= nil and match.phase ~= "ended"
+		show = show and type(preview) == "table" and #preview > 0
+	previewBar.Visible = show == true
+	if show and previewText then
+		previewText.Text = previewLine(preview)
+	end
+end
+
+local function refreshEndScreen(state, match)
+	if not endScreen then
+		return
+	end
+	local ended = match ~= nil and match.phase == "ended"
+	endScreen.Visible = ended
+	if not ended then
+		return
+	end
+
+	local wave = math.floor(tonumber(match.wave) or 0)
+	local hp = math.floor(tonumber(match.baseHp) or 0)
+	local won = hp > 0
+	if endTitle then
+		endTitle.Text = won and "VICTORY" or "BASE DOWN"
+		endTitle.TextColor3 = won and Kit.colors.gold or Kit.colors.red
+	end
+	if endWave then
+		endWave.Text = string.format("REACHED WAVE %d", wave)
+	end
+	if endBest then
+		local best = math.floor(tonumber(match.endlessBest) or tonumber(state.bestWave) or 0)
+		endBest.Text = string.format("BEST WAVE %d", best)
+	end
+	if endNote then
+		local modifier = type(match.modifier) == "table" and tostring(match.modifier.name or "") or ""
+		if match.endless then
+			endNote.Text = modifier ~= "" and ("ENDLESS  ·  " .. modifier) or "ENDLESS RUN"
+		else
+			endNote.Text = modifier
+		end
+	end
+end
+
 local function refresh(state)
 	state = state or State.get() or {}
 	showChip(coinText, Util.formatNumber(state.coins or 0))
@@ -454,9 +574,17 @@ local function refresh(state)
 		end
 		showChip(heartText, tostring(math.max(0, match.baseHp or 0)))
 		heartText.TextColor3 = (match.baseHp or 0) <= 4 and Kit.colors.red or Kit.colors.white
-		if match.running then
-			startButton.Text = string.format("WAVE %d", match.wave or 0)
-			startButton.BackgroundTransparency = 0.45
+
+		local ended = match.phase == "ended"
+		if ended then
+			-- The end screen owns the screen from here; START becomes a retry.
+			startButton.Text = "NEW RUN"
+			startButton.BackgroundTransparency = 0
+		elseif match.running and not match.intermission then
+			-- A wave is walking: the button arms the next wave instead of
+			-- doing nothing. The server starts it the moment this one clears.
+			startButton.Text = match.autoNext and "AUTO NEXT ON" or "AUTO NEXT"
+			startButton.BackgroundTransparency = match.autoNext and 0 or 0.45
 		else
 			startButton.Text = "START WAVE"
 			startButton.BackgroundTransparency = 0
@@ -469,7 +597,12 @@ local function refresh(state)
 		startButton.BackgroundTransparency = 0
 	end
 
+	-- Cards first: they decide whether the teaching hint or the wave preview
+	-- owns the strip above them.
 	buildCards(state)
+	refreshSpeed(match)
+	refreshPreview(match)
+	refreshEndScreen(state, match)
 
 	-- Motion, from the previous snapshot. A first snapshot sets the counters and
 	-- pops nothing.
@@ -613,10 +746,185 @@ local function build()
 		anchor = Vector2.new(0, 1),
 		onClick = function()
 			local state = State.get() or {}
-			if state.match and state.match.running then
+			local match = state.match
+			if match and match.running and not match.intermission and match.phase ~= "ended" then
+				-- Mid-wave: arm the next wave.
+				Net.fire(Config.Remotes.AutoNext, true)
+				pulse(startButton)
 				return
 			end
 			Net.fire(Config.Remotes.StartWave)
+		end,
+	})
+	end)
+
+	-- 2x speed toggle, bottom left. The server owns the value; this only asks.
+	step("speed button", function()
+	speedButton = Kit.button(root, {
+		Name = "Speed",
+		text = "SPEED 1x",
+		textSize = Kit.TEXT,
+		kind = "dark",
+		radius = 14,
+		size = UDim2.new(0.34, -8, 0, 64),
+		position = UDim2.new(0, 12, 1, -20),
+		anchor = Vector2.new(0, 1),
+		onClick = function()
+			local state = State.get() or {}
+			local match = state.match
+			if not match then
+				return
+			end
+			local current = tonumber(match.speed) or 1
+			local nextSpeed = current >= 2 and 1 or 2
+			Net.fire(Config.Remotes.SetSpeed, nextSpeed)
+			pulse(speedButton)
+		end,
+	})
+	speedButton.Visible = false
+	end)
+
+	-- Wave preview strip in the hint slot. Read only, never a button.
+	step("wave preview", function()
+	previewBar = Kit.make("Frame", {
+		Name = "WavePreview",
+		Size = UDim2.new(1, -24, 0, 40),
+		Position = UDim2.new(0, 12, 1, -200),
+		AnchorPoint = Vector2.new(0, 1),
+		BackgroundColor3 = Kit.colors.ink,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 12,
+	})
+	Kit.corner(previewBar, 12)
+	Kit.stroke(previewBar, Kit.colors.stroke, 1.5)
+	previewBar.Parent = root
+	previewText = Kit.text(previewBar, {
+		Name = "Text",
+		text = "",
+		textSize = Kit.TEXT,
+		color = Kit.colors.muted,
+		size = UDim2.new(1, -16, 1, 0),
+		position = UDim2.fromOffset(8, 0),
+		verticalAlign = Enum.TextYAlignment.Center,
+	})
+	end)
+
+	-- End screen overlay. It is a child of the ScreenGui, not of the HUD root,
+	-- so it never changes a HUD rect. It only appears when the server reports
+	-- phase "ended" (the base fell).
+	step("end screen", function()
+	endScreen = Kit.make("Frame", {
+		-- LayoutCheck skips a full-screen element named Backdrop, exactly like a
+		-- sheet: this overlay is modal and must never be read as a HUD overlap.
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Kit.colors.ink,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 60,
+	})
+	endScreen.Parent = gui
+
+	local backdrop = Kit.make("TextButton", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		Selectable = false,
+		ZIndex = 61,
+	})
+	backdrop.Parent = endScreen
+
+	endPanel = Kit.panel(endScreen, {
+		Name = "EndPanel",
+		size = UDim2.new(1, -48, 0, 380),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		color = Kit.colors.panel,
+		strokeColor = Kit.colors.goldDark,
+		strokeThickness = 2,
+		z = 62,
+	})
+	-- A short screen (a landscape phone) shrinks the panel instead of letting
+	-- the RETRY button fall off the bottom.
+	local endScale = Kit.make("UIScale", { Name = "EndScale", Scale = 1 })
+	endScale.Parent = endPanel
+
+	endTitle = Kit.text(endPanel, {
+		Name = "Title",
+		text = "BASE DOWN",
+		textSize = Kit.TEXT_HUGE,
+		color = Kit.colors.red,
+		size = UDim2.new(1, -24, 0, 44),
+		position = UDim2.fromOffset(12, 18),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	endWave = Kit.text(endPanel, {
+		Name = "Wave",
+		text = "REACHED WAVE 0",
+		textSize = Kit.TEXT_BIG,
+		color = Kit.colors.white,
+		size = UDim2.new(1, -24, 0, 28),
+		position = UDim2.fromOffset(12, 68),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	endBest = Kit.text(endPanel, {
+		Name = "Best",
+		text = "BEST WAVE 0",
+		textSize = Kit.TEXT,
+		color = Kit.colors.gold,
+		size = UDim2.new(1, -24, 0, 28),
+		position = UDim2.fromOffset(12, 100),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	endNote = Kit.text(endPanel, {
+		Name = "Note",
+		text = "",
+		textSize = Kit.TEXT,
+		color = Kit.colors.muted,
+		size = UDim2.new(1, -24, 0, 24),
+		position = UDim2.fromOffset(12, 132),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	Kit.action(endPanel, {
+		Name = "Retry",
+		text = "RETRY",
+		textSize = Kit.TEXT_BIG,
+		size = UDim2.new(1, -32, 0, 64),
+		position = UDim2.fromOffset(16, 172),
+		z = 63,
+		onClick = function()
+			Net.fire(Config.Remotes.StartWave)
+			if endScreen then
+				endScreen.Visible = false
+			end
+		end,
+	})
+
+	Kit.button(endPanel, {
+		Name = "Maps",
+		text = "CHANGE MAP",
+		textSize = Kit.TEXT,
+		kind = "dark",
+		size = UDim2.new(1, -32, 0, 64),
+		position = UDim2.fromOffset(16, 248),
+		z = 63,
+		onClick = function()
+			local maps = openModule("MapSheet")
+			if maps and type(maps.open) == "function" then
+				local ok, err = pcall(maps.open)
+				if not ok then
+					warn("[PixelRollersTD] maps failed: " .. tostring(err))
+				end
+			end
 		end,
 	})
 	end)

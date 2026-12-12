@@ -36,6 +36,14 @@ local Towers = require(ReplicatedStorage.PixelRollersTD.Towers)
 local Rarities = require(ReplicatedStorage.PixelRollersTD.Rarities)
 local PoolService = require(script.Parent.PoolService)
 local WaveService = require(script.Parent.WaveService)
+-- The map modifier (Candy Rush weakens towers, the others leave them alone).
+-- A missing module must never take combat down, so it is optional.
+local mapsOk, Maps = pcall(function()
+	return require(ReplicatedStorage.PixelRollersTD:WaitForChild("Maps", 10))
+end)
+if not mapsOk then
+	Maps = nil
+end
 
 local CombatService = {}
 
@@ -46,10 +54,19 @@ local selectedUid = {}             -- [Player] = uid with a visible range ring
 local projectiles = {}             -- active projectile records
 local beams = {}                   -- active beam flash records
 local stunUntil = {}               -- [Player] = os.clock() deadline
+local stunZones = {}               -- [Player] = { { untilAt, position, radius } }
 local playerEnemyCache = {}        -- [Player] = array (reused every frame)
 
 local NOW = 0
-local SUPPORT_ABILITIES = { buff = true, rangeBuff = true, income = true }
+-- Support towers never fire: they run a passive tick and buff other towers.
+local SUPPORT_ABILITIES = {
+	buff = true,
+	rangeBuff = true,
+	income = true,
+	slowField = true,
+	haste = true,
+	mark = true,
+}
 
 -- Lazy EconomyService: keeps the module graph free of require cycles.
 local cachedEconomy
@@ -175,18 +192,80 @@ local function statsFor(tower)
 	return damage * starBonus, range * (1 + Config.Economy.StarStatBonus * 0.25 * (tower.stars or 0)), fireRate
 end
 
+-- Declared before applyStats so the stat pass can call them.
+local maxLevel, mergedParams
+
 local function applyStats(tower)
 	local damage, range, fireRate = statsFor(tower)
-	tower.damage = damage
-	tower.baseRange = range
-	tower.range = range
-	tower.fireRate = fireRate
+	local special = tower.base.special
+	local damageMult, rateMult, rangeBonus = 1, 1, 0
+	if (tower.level or 1) >= maxLevel() then
+		if type(special) == "table" then
+			damageMult = tonumber(special.damageMult) or 1
+			rateMult = tonumber(special.rateMult) or 1
+			rangeBonus = tonumber(special.rangeBonus) or 0
+		else
+			-- Default max-level special: Overcharge, +15% damage.
+			damageMult = 1.15
+		end
+	end
+	tower.activeParams = mergedParams(tower)
+	tower.damage = damage * damageMult
+	tower.baseRange = range + rangeBonus
+	tower.range = (range + rangeBonus) * (tower.buffRange or 1)
+	tower.baseFireRate = fireRate * rateMult
+	tower.fireRate = tower.baseFireRate * (tower.buffRate or 1)
+	tower.maxed = (tower.level or 1) >= maxLevel()
 end
 
 CombatService.statsFor = statsFor
 
+-- Level 4 (base + all three upgrades) is the max level. Only that level runs
+-- the tower's named special.
+function maxLevel()
+	return (Config.Gameplay and Config.Gameplay.UpgradeLevels or 3) + 1
+end
+
+-- Ability params for the current level: base params, with the special's
+-- overrides merged in at max level. Cached on the tower by applyStats.
+function mergedParams(tower)
+	local base = tower.base.params or {}
+	if (tower.level or 1) < maxLevel() then
+		return base
+	end
+	local special = tower.base.special
+	if type(special) ~= "table" or type(special.params) ~= "table" then
+		return base
+	end
+	local merged = {}
+	for key, value in pairs(base) do
+		merged[key] = value
+	end
+	for key, value in pairs(special.params) do
+		merged[key] = value
+	end
+	return merged
+end
+
 local function ageOf(tower)
-	return (tower.base.params and tower.base.params) or {}
+	return tower.activeParams or (tower.base.params and tower.base.params) or {}
+end
+
+-- Tower damage multiplier from the current map modifier (1 when there is none).
+local function mapDamageMultiplier(player)
+	if not Maps or type(Maps.modifierOf) ~= "function" then
+		return 1
+	end
+	local ok, match = pcall(WaveService.matchOf, player)
+	local mapId = ok and match and match.mapId or nil
+	if not mapId then
+		return 1
+	end
+	local okModifier, modifier = pcall(Maps.modifierOf, mapId)
+	if not okModifier or type(modifier) ~= "table" then
+		return 1
+	end
+	return tonumber(modifier.towerDamage) or 1
 end
 
 local function isAlive(tower)
@@ -301,23 +380,34 @@ end
 
 local function pickTarget(tower, enemies)
 	local mode = tower.targeting or "First"
+	local ability = tower.base.ability or "none"
+	local params = ageOf(tower)
+	-- A mortar cannot hit its own doorstep, so near enemies are skipped.
+	local minRange = (ability == "mortar") and (tonumber(params.minRange) or 0) or 0
 	local best = nil
 	local bestScore = nil
 	for _, enemy in ipairs(enemies) do
 		if enemy.alive and enemy.owner == tower.owner and inRange(tower, enemy) then
-			local score
-			if mode == "Last" then
-				score = -enemy.distance
-			elseif mode == "Strongest" then
-				score = enemy.health
-			elseif mode == "Closest" then
-				score = -Util.distance2D(tower.position, enemy.position)
-			else
-				score = enemy.distance
-			end
-			if bestScore == nil or score > bestScore then
-				bestScore = score
-				best = enemy
+			local distance = Util.distance2D(tower.position, enemy.position)
+			if distance >= minRange then
+				local score
+				if mode == "Last" then
+					score = -enemy.distance
+				elseif mode == "Strongest" then
+					score = enemy.health
+				elseif mode == "Closest" then
+					score = -distance
+				else
+					score = enemy.distance
+				end
+				-- Anti-air towers always look up first when something flies.
+				if ability == "antiair" and enemy.flying then
+					score = score + 100000
+				end
+				if bestScore == nil or score > bestScore then
+					bestScore = score
+					best = enemy
+				end
 			end
 		end
 	end
@@ -390,6 +480,22 @@ local function applyHit(tower, target, damage, options)
 	local ability = tower.base.ability or "none"
 	local crit = options.crit == true
 	local armorPierce = options.armorPierce or (ability == "sniper" and (params.armorPierce or 0.5)) or nil
+
+	-- Mark beacons: every enemy in a beacon's ring takes extra damage from
+	-- every tower. Read live, so selling the beacon removes the bonus at once.
+	local markMultiplier = 1
+	for _, source in pairs(CombatService.towers) do
+		if source ~= tower and source.owner == tower.owner and source.base.ability == "mark" then
+			local markParams = ageOf(source)
+			if Util.distance2D(source.position, target.position) <= (markParams.radius or 16) then
+				local bonus = 1 + (markParams.bonus or 0.30)
+				if bonus > markMultiplier then
+					markMultiplier = bonus
+				end
+			end
+		end
+	end
+	damage = damage * markMultiplier
 
 	if ability == "execute" then
 		local threshold = params.threshold or 0.15
@@ -482,6 +588,16 @@ local function applyHit(tower, target, damage, options)
 		if target.alive and math.random() <= (params.chance or 1) then
 			target.effects.freezeUntil = now + (params.freezeTime or params.duration or 0.8)
 		end
+	elseif ability == "mortar" then
+		-- Shell blast around the impact point. The target already took the
+		-- full hit, so neighbours take a share.
+		local radius = params.radius or 8
+		local mult = params.mult or 0.7
+		for _, enemy in ipairs(enemiesAround(target.position, radius, tower.owner)) do
+			if enemy ~= target and enemy.alive then
+				WaveService.hurt(enemy, damage * mult, tower, {})
+			end
+		end
 	elseif ability == "trueDamage" then
 		-- True damage towers pierce a short line of enemies.
 		local pierce = math.max(0, (params.pierce or 0) - 1)
@@ -512,6 +628,22 @@ local function tickPassive(tower, dt)
 			local dps = params.dps or tower.damage
 			for _, enemy in ipairs(enemiesAround(tower.position, radius, tower.owner)) do
 				WaveService.hurt(enemy, dps * every, tower, {})
+			end
+		end
+	elseif ability == "slowField" then
+		-- Area slow: refresh the slow on every enemy in the ring.
+		tower.abilityClock = (tower.abilityClock or 0) + dt
+		local every = params.tick or 0.5
+		if tower.abilityClock >= every then
+			tower.abilityClock = tower.abilityClock - every
+			local radius = params.radius or 12
+			local factor = params.slowFactor or 0.55
+			local duration = params.duration or 0.9
+			for _, enemy in ipairs(enemiesAround(tower.position, radius, tower.owner)) do
+				if enemy.alive then
+					enemy.effects.slowUntil = NOW + duration
+					enemy.effects.slowFactor = math.min(enemy.effects.slowFactor or 1, factor)
+				end
 			end
 		end
 	elseif ability == "summon" then
@@ -601,7 +733,10 @@ local function fire(tower, enemies)
 		return
 	end
 
-	local damage = tower.damage * (tower.buffDamage or 1)
+	local damage = tower.damage * (tower.buffDamage or 1) * mapDamageMultiplier(tower.owner)
+	if ability == "antiair" then
+		damage = damage * (target.flying and (params.airMult or 2.2) or (params.groundMult or 0.6))
+	end
 	if ability == "sniper" then
 		damage = damage * (params.damageMult or 1)
 	end
@@ -614,6 +749,22 @@ local function fire(tower, enemies)
 	end
 
 	tower.lastTarget = target
+
+	if ability == "beam" then
+		-- A beam that holds one target ramps up its damage, then resets when
+		-- the target changes or dies.
+		if tower.beamTarget == target then
+			tower.beamTime = (tower.beamTime or 0) + (1 / math.max(0.1, tower.fireRate or 1))
+		else
+			tower.beamTarget = target
+			tower.beamTime = 0
+		end
+		local ramp = math.min(params.rampCap or 0.6, (params.rampPerSecond or 0.06) * (tower.beamTime or 0))
+		local colour = (tower.base.colors and tower.base.colors.accent) or Color3.fromRGB(140, 240, 255)
+		beamFlash(tower.position + Vector3.new(0, 3, 0), target.position + Vector3.new(0, 1.6, 0), colour)
+		applyHit(tower, target, damage * (1 + ramp), { crit = crit, armorPierce = params.armorPierce or 0.25 })
+		return
+	end
 
 	if ability == "sniper" then
 		local muzzle = tower.position + Vector3.new(0, 2.4, 0)
@@ -650,10 +801,11 @@ local function recomputeAuras()
 	for _, tower in pairs(CombatService.towers) do
 		tower.buffDamage = 1
 		tower.buffRange = 1
+		tower.buffRate = 1
 	end
 	for _, source in pairs(CombatService.towers) do
 		local ability = source.base.ability
-		if ability == "buff" or ability == "rangeBuff" then
+		if ability == "buff" or ability == "rangeBuff" or ability == "haste" then
 			local params = ageOf(source)
 			local radius = params.radius or Config.Gameplay.BuffAuraRadius
 			for _, tower in pairs(CombatService.towers) do
@@ -661,6 +813,8 @@ local function recomputeAuras()
 					if Util.distance2D(tower.position, source.position) <= radius then
 						if ability == "buff" then
 							tower.buffDamage = (tower.buffDamage or 1) + (params.buffDamage or params.damageBonus or 0.15)
+						elseif ability == "haste" then
+							tower.buffRate = (tower.buffRate or 1) + (params.buffRate or 0.20)
 						else
 							tower.buffRange = (tower.buffRange or 1) + (params.buffRange or params.rangeBonus or 0.25)
 						end
@@ -671,6 +825,7 @@ local function recomputeAuras()
 	end
 	for _, tower in pairs(CombatService.towers) do
 		tower.range = (tower.baseRange or tower.range) * (tower.buffRange or 1)
+		tower.fireRate = (tower.baseFireRate or tower.fireRate) * (tower.buffRate or 1)
 		if tower.ring then
 			refreshRing(tower, selectedUid[tower.owner] == tower.uid)
 		end
@@ -959,13 +1114,33 @@ RunService.Heartbeat:Connect(function(dt)
 				CombatService.unregister(uid, false)
 			elseif not tower.isMinion then
 				local stunned = (stunUntil[owner] or 0) > NOW
+				-- A jammer only disables towers inside its own ring. Older callers
+				-- that pass no position keep the whole-board stun.
+				local zones = stunZones[owner]
+				if not stunned and zones then
+					for index = #zones, 1, -1 do
+						local zone = zones[index]
+						if zone.untilAt <= NOW then
+							table.remove(zones, index)
+						elseif Util.distance2D(zone.position, tower.position) <= zone.radius then
+							stunned = true
+						end
+					end
+				end
 				local running = matchRunning(owner)
 				local ability = tower.base.ability
+				-- 2x speed is owned by WaveService. Firing and passive ticks scale
+				-- with the same multiplier the server already uses for enemies.
+				local speed = 1
+				if type(WaveService.speedOf) == "function" then
+					speed = tonumber(WaveService.speedOf(owner)) or 1
+				end
+				local towerStep = step * math.max(1, speed)
 				if not stunned and running then
 					if SUPPORT_ABILITIES[ability] or ability == "auraDamage" then
-						tickPassive(tower, step)
+						tickPassive(tower, towerStep)
 					else
-						tower.cooldown = (tower.cooldown or 0) - step
+						tower.cooldown = (tower.cooldown or 0) - towerStep
 						local interval = 1 / math.max(0.05, tower.fireRate or 1)
 						if tower.cooldown <= 0 then
 							local enemies = playerEnemyCache[owner]
@@ -984,8 +1159,25 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 -- ---------------------------------------------------------- event wiring ----
-WaveService.onTowersStunned.Event:Connect(function(player, seconds)
-	stunUntil[player] = os.clock() + math.max(0, tonumber(seconds) or 0)
+WaveService.onTowersStunned.Event:Connect(function(player, seconds, position, radius)
+	local duration = math.max(0, tonumber(seconds) or 0)
+	if duration <= 0 then
+		return
+	end
+	if typeof(position) == "Vector3" and tonumber(radius) then
+		local zones = stunZones[player]
+		if not zones then
+			zones = {}
+			stunZones[player] = zones
+		end
+		table.insert(zones, {
+			untilAt = os.clock() + duration,
+			position = position,
+			radius = tonumber(radius),
+		})
+	else
+		stunUntil[player] = os.clock() + duration
+	end
 end)
 
 -- Income towers are paid on wave clear, which keeps the payout in one place and
@@ -999,6 +1191,32 @@ WaveService.onWaveCleared.Event:Connect(function(player)
 				economyModule.addCoins(player, math.floor((params.incomePerWave or 40) * (tower.level or 1)))
 			end
 		end
+	end
+end)
+
+-- Bounty towers (Toll Booth) are paid for every kill inside their ring. The
+-- kill event carries the enemy position; without one there is nothing to pay.
+WaveService.onEnemyKilled.Event:Connect(function(player, _enemyId, isBoss, position)
+	if not position or typeof(position) ~= "Vector3" then
+		return
+	end
+	local economyModule = economy()
+	if not economyModule then
+		return
+	end
+	local total = 0
+	for _, tower in pairs(CombatService.towers) do
+		if tower.owner == player and not tower.isMinion and tower.base.ability == "bounty" then
+			local params = ageOf(tower)
+			local radius = params.radius or 14
+			if Util.distance2D(tower.position, position) <= radius then
+				local coins = params.coinsPerKill or 3
+				total = total + coins * (isBoss and 5 or 1)
+			end
+		end
+	end
+	if total > 0 then
+		economyModule.addCoins(player, total)
 	end
 end)
 

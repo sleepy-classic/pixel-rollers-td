@@ -18,10 +18,10 @@ File name suffixes: `Name.server.lua` = `Script`, `Name.client.lua` = `LocalScri
 |---|---|
 | `Config` | Tunables, remote names, game pass / product ids, economy, limits |
 | `Rarities` | Rarity table, odds, pity rule, shiny rule |
-| `Towers` | 24 tower definitions (see schema) |
-| `Enemies` | Enemy + boss definitions |
-| `Waves` | Wave composition + scaling tables, `Waves.Build(waveNumber)` |
-| `Maps` | 3 maps: waypoints, grid, theme colours |
+| `Towers` | 31 tower definitions (see schema), max-level specials |
+| `Enemies` | 14 enemy types + 5 bosses, each with a named counter |
+| `Waves` | Wave composition + scaling tables, `Waves.Build(waveNumber)`, `Waves.preview(waveNumber)` |
+| `Maps` | 3 maps: waypoints, grid, theme colours, server modifier |
 | `Util` | Pure helpers (format, lerp, weighted pick, deep copy, cframe math) |
 | `Net` | RemoteEvent / RemoteFunction accessor (creates on server, waits on client) |
 | `Profile` | `Profile.new()`, `Profile.repair(data)`, XP curve helpers |
@@ -91,6 +91,8 @@ RemoteService.pushState(player)  -- sends full State snapshot
   achievements = { first_roll = true },
   settings = { music = true, sfx = true, effects = true },
   ownedPasses = { double_coins = false, auto_roll = false, extra_slot = false, vip = false },
+  mapBests = { neon = 0, candy = 0, volcano = 0 },   -- designed-match best per map
+  endlessBests = { neon = 0, candy = 0, volcano = 0 }, -- highest endless wave per map
 }
 ```
 
@@ -109,8 +111,13 @@ RemoteService.pushState(player)  -- sends full State snapshot
   achievements = profile.achievements,
   settings = profile.settings,
   ownedPasses = profile.ownedPasses,
+  mapBests, endlessBests,
   match = {           -- nil when the player is in the lobby
-    mapId, wave, running, intermission, alive, bossActive,
+    mapId, wave, phase, running, intermission, alive, bossActive, endless,
+    speed,            -- 1 or 2, server-owned
+    autoNext,         -- true when the next wave is queued
+    preview,          -- Waves.preview(nextWave), for the HUD strip
+    modifier,         -- { id, name, short } of the map
     towers = { {uid, towerId, stars, shiny, level, cellKey, kills, targeting} },
     waveReward, nextWave,
   },
@@ -122,7 +129,8 @@ RemoteService.pushState(player)  -- sends full State snapshot
 
 Client -> server (RemoteEvent): `Roll` (count), `AutoRoll` (bool), `Place` (towerId, cellKey),
 `Upgrade` (uid), `Sell` (uid), `Targeting` (uid, mode), `SetLoadout` (slotsTable),
-`StartWave` (), `SetMap` (mapId), `ClaimDaily` (), `ClaimQuest` (id), `ClaimAchievement` (id),
+`StartWave` (), `SetMap` (mapId), `SetSpeed` (1|2), `AutoNext` (bool),
+`ClaimDaily` (), `ClaimQuest` (id), `ClaimAchievement` (id),
 `BuyProduct` (productKey), `SetSetting` (key, value), `RequestState` ().
 
 RemoteFunction: `GetLeaderboard` () -> array of `{name, wave, rank}`.
@@ -148,16 +156,23 @@ call returns silently.
   upgrades = { { cost = 70, damage = 12, range = 16, fireRate = 1.2 },
                { cost = 140, damage = 18, range = 17, fireRate = 1.35 },
                { cost = 280, damage = 26, range = 18, fireRate = 1.5 } },
+  special = { name = "Overcharge", desc = "...", params = {...},
+              damageMult = 1.15, rateMult = 1, rangeBonus = 2 }, -- level 4 only, optional
   colors = { base = Color3.fromRGB(...), accent = Color3.fromRGB(...) },
-  shape = "cube",               -- cube | tall | twin | ring | spike | orb
+  shape = "cube",               -- cube | tall | twin | ring | spike | orb | dome | wide
   targeting = "First",          -- default targeting mode
   desc = "Short one-line description.",
 }
 ```
 
+Level 4 = base + all three upgrades. At that level `special.params` is merged
+into `tower.params`, and `damageMult` / `rateMult` / `rangeBonus` are applied.
+A tower without `special` gets Overcharge: +15% damage at level 4.
+
 Ability keys (implemented in `CombatService`): `splash`, `slow`, `poison`, `chain`, `buff`,
 `sniper`, `income`, `burn`, `stun`, `shred`, `crit`, `summon`, `knockback`, `trueDamage`,
-`multishot`, `auraDamage`, `rangeBuff`, `freeze`, `execute`, `none`.
+`multishot`, `auraDamage`, `rangeBuff`, `freeze`, `execute`, `none`, `slowField`, `antiair`,
+`bounty`, `haste`, `beam`, `mortar`, `mark`.
 
 ### Enemy (`Enemies.lua`)
 
@@ -172,7 +187,12 @@ Ability keys (implemented in `CombatService`): `splash`, `slow`, `poison`, `chai
 }
 ```
 
-Bosses: `boss1..boss4` with `ability = "burst"|"summon"|"stunTowers"|"heal"`.
+Each enemy may carry `counter = "shred" | "antiair" | "execute" | ...` naming the tower it
+asks for. New abilities: `split` (breaks into `splitId` x `splitCount`), `jam` (disables towers
+within `jamRadius` for `jamTime`), `regen` (heals itself and nearby enemies).
+
+Bosses: `boss1..boss5` with `ability = "burst"|"summon"|"stunTowers"|"heal"|"jam"`.
+`boss5` is the endless boss (`Enemies.endlessBossId`), spawned every 10th wave after 40.
 
 ### Wave (`Waves.lua`)
 
@@ -180,6 +200,7 @@ Bosses: `boss1..boss4` with `ability = "burst"|"summon"|"stunTowers"|"heal"`.
 Waves.MAX = 40
 Waves.Build(n) --> { number = n, groups = { {enemy = "runner", count = 6, delay = 0.6,
                     bonusHp = 0, bonusSpeed = 0} }, reward = 52, boss = false, bossId = nil }
+Waves.preview(n) --> { { id = "runner", name = "Runner", count = 4, boss = false }, ... }
 ```
 
 Scaling lives in `Waves.Scaling` (hpBase, hpGrowth, speedGrowth, armorGrowth, countGrowth,
@@ -191,6 +212,8 @@ rewardBase, rewardPerWave, endlessHpGrowth = 1.35, ...). `Waves.Build` reads tho
 {
   id = "neon", name = "Neon Circuit", order = 1,
   theme = { ground = Color3, path = Color3, accent = Color3, sky = Color3, fog = Color3 },
+  modifier = { id, name, short, desc, enemySpeed = 1, waveCoins = 1, towerDamage = 1,
+               burn = { dps, duration } | nil },   -- applied by WaveService / CombatService
   origin = Vector3.new(-120, 0, -120),   -- world position of grid cell (1,1)
   cellSize = 8,
   -- '#' blocked, '.' buildable, '=' path (visual only, not buildable)

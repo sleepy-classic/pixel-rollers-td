@@ -189,6 +189,24 @@ local function buildTowerModel(record)
 		part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accent, Enum.Material.Neon, Enum.PartType.Ball)
 		part("FinL", Vector3.new(0.6, 1, 2), Vector3.new(-2.2, 3.2, 0), accent, Enum.Material.Neon)
 		part("FinR", Vector3.new(0.6, 1, 2), Vector3.new(2.2, 3.2, 0), accent, Enum.Material.Neon)
+	elseif shape == "dome" then
+		-- Glacier Field: a stepped ice dome with a crystal core.
+		part("Body", Vector3.new(4.4, 2.2, 4.4), Vector3.new(0, 2.0, 0), baseColor)
+		part("Dome1", Vector3.new(4.0, 1.0, 4.0), Vector3.new(0, 3.4, 0), baseColor, metalMaterial)
+		part("Dome2", Vector3.new(3.0, 1.0, 3.0), Vector3.new(0, 4.3, 0), baseColor:Lerp(accent, 0.25), metalMaterial)
+		part("Dome3", Vector3.new(2.0, 1.0, 2.0), Vector3.new(0, 5.2, 0), baseColor:Lerp(accent, 0.45), metalMaterial)
+		part("Crystal", Vector3.new(1.2, 1.8, 1.2), Vector3.new(0, 6.2, 0), accent, Enum.Material.Neon)
+		part("ProngL", Vector3.new(0.5, 1.6, 0.5), Vector3.new(-2.2, 3.1, 0), accent, Enum.Material.Neon)
+		part("ProngR", Vector3.new(0.5, 1.6, 0.5), Vector3.new(2.2, 3.1, 0), accent, Enum.Material.Neon)
+	elseif shape == "wide" then
+		-- Mortar Pit: a low tracked chassis with one raised barrel.
+		part("Body", Vector3.new(6.0, 1.6, 4.4), Vector3.new(0, 1.7, 0), baseColor)
+		part("TrackL", Vector3.new(1.0, 1.2, 4.6), Vector3.new(-2.6, 0.8, 0), darkTrim, metalMaterial)
+		part("TrackR", Vector3.new(1.0, 1.2, 4.6), Vector3.new(2.6, 0.8, 0), darkTrim, metalMaterial)
+		part("Head", Vector3.new(2.4, 1.2, 2.4), Vector3.new(0, 3.0, 0), baseColor, metalMaterial)
+		part("Barrel", Vector3.new(0.9, 0.9, 4.0), Vector3.new(0, 3.4, -2.4), darkTrim, metalMaterial, Enum.PartType.Block, CFrame.Angles(math.rad(-20), 0, 0))
+		part("Crown", Vector3.new(1.6, 0.6, 1.6), Vector3.new(0, 3.9, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.4, 0.4, 0.3), Vector3.new(0, 3.0, -1.35), accent, Enum.Material.Neon)
 	else -- cube
 		part("Body", Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
 		part("Head", Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, metalMaterial)

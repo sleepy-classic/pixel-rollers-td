@@ -410,6 +410,67 @@ local function buildLandmarks(folder, map, waypoints, mats)
 	return crystal
 end
 
+-- The map rule is part of the board: a small sign beside the base crystal
+-- shows the modifier the server applies on this map. One part and two labels,
+-- no light, so the phone budget does not move.
+local function buildModifierSign(folder, map, waypoints, mats)
+	local base = waypoints[#waypoints]
+	local modifier = map.modifier or Maps.NO_MODIFIER
+	local sign = makePart(folder, {
+		Name = "MapModifier",
+		Size = Vector3.new(12, 0.4, 12),
+		CFrame = CFrame.new(base + Vector3.new(13, 0.5, 13)),
+		Color = map.theme.pillar,
+		Material = mats.pad,
+		Reflectance = 0.05,
+	})
+	-- Decoration only: never absorb a placement tap meant for a build pad.
+	sign.CanQuery = false
+	sign:SetAttribute("ModifierId", modifier.id)
+
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "ModifierLabel"
+	surface.Face = Enum.NormalId.Top
+	surface.PixelsPerStud = 40
+	surface.LightInfluence = 0
+	surface.MaxDistance = 420
+	surface.Parent = sign
+
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.Size = UDim2.fromScale(1, 1)
+	plate.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+	plate.BackgroundTransparency = 0.15
+	plate.BorderSizePixel = 0
+	plate.Parent = surface
+
+	local name = Instance.new("TextLabel")
+	name.Name = "Name"
+	name.Size = UDim2.new(1, -12, 0.55, 0)
+	name.Position = UDim2.fromOffset(6, 4)
+	name.BackgroundTransparency = 1
+	name.Font = Enum.Font.Arcade
+	name.TextScaled = true
+	name.TextWrapped = true
+	name.TextColor3 = map.theme.accent
+	name.Text = string.upper(modifier.name or "MODIFIER")
+	name.Parent = plate
+
+	local short = Instance.new("TextLabel")
+	short.Name = "Rule"
+	short.Size = UDim2.new(1, -12, 0.4, 0)
+	short.Position = UDim2.new(0, 6, 0.55, 0)
+	short.BackgroundTransparency = 1
+	short.Font = Enum.Font.Arcade
+	short.TextScaled = true
+	short.TextWrapped = true
+	short.TextColor3 = Color3.fromRGB(210, 220, 240)
+	short.Text = tostring(modifier.short or "")
+	short.Parent = plate
+
+	return sign
+end
+
 -- Lamps along the path: one every eighth cell, set to the side of the
 -- walking line so nothing stands in the enemy lane. Hard cap of 12 lamps and
 -- 12 PointLights per map keeps the phone scene cheap.
@@ -656,6 +717,7 @@ function MapService.buildFor(player, mapId)
 	end
 
 	local crystal = buildLandmarks(folder, map, waypoints, mats)
+	buildModifierSign(folder, map, waypoints, mats)
 	if crystal then
 		-- A BasePart marker the client camera can look at.
 		crystal:SetAttribute("MapOwner", player.UserId)

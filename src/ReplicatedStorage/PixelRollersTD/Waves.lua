@@ -90,6 +90,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "runner", count = 8, delay = 0, gap = 0.8 },
 			{ id = "armored", count = 2, delay = 3, gap = 2.0 },
+			{ id = "splitter", count = 1, delay = 6, gap = 2.0 },   -- first splitter
 		},
 	},
 	[8] = {
@@ -103,6 +104,7 @@ Waves.Composition = {
 			{ id = "healer", count = 2, delay = 0, gap = 3.0 },
 			{ id = "tank", count = 3, delay = 1, gap = 2.0 },
 			{ id = "runner", count = 6, delay = 2, gap = 0.8 },
+			{ id = "leech", count = 1, delay = 5, gap = 2.0 },      -- first leech
 		},
 	},
 
@@ -123,6 +125,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "shielded", count = 3, delay = 0, gap = 2.0 },
 			{ id = "flyer", count = 4, delay = 1, gap = 1.2 },
+			{ id = "wisp", count = 4, delay = 3, gap = 0.8 },       -- first wisp
 		},
 	},
 	[13] = {
@@ -135,6 +138,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "armored", count = 4, delay = 0, gap = 1.6 },
 			{ id = "swarm", count = 10, delay = 1, gap = 0.4 },
+			{ id = "juggernaut", count = 1, delay = 5, gap = 2.0 },  -- first juggernaut
 		},
 	},
 	[15] = {
@@ -154,6 +158,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "shielded", count = 4, delay = 0, gap = 1.6 },
 			{ id = "brute", count = 3, delay = 1, gap = 2.5 },
+			{ id = "warden", count = 1, delay = 4, gap = 2.0 },      -- first warden
 		},
 	},
 	[18] = {
@@ -184,6 +189,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "stealth", count = 5, delay = 0, gap = 1.0 },
 			{ id = "healer", count = 4, delay = 1, gap = 2.0 },
+			{ id = "splitter", count = 2, delay = 3, gap = 1.6 },
 		},
 	},
 	[22] = {
@@ -196,6 +202,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "shielded", count = 5, delay = 0, gap = 1.4 },
 			{ id = "armored", count = 5, delay = 1, gap = 1.4 },
+			{ id = "wisp", count = 6, delay = 3, gap = 0.6 },
 		},
 	},
 	[24] = {
@@ -214,6 +221,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "stealth", count = 6, delay = 0, gap = 0.9 },
 			{ id = "shielded", count = 4, delay = 1, gap = 1.5 },
+			{ id = "warden", count = 2, delay = 3, gap = 2.0 },
 		},
 	},
 	[27] = {
@@ -226,6 +234,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "armored", count = 8, delay = 0, gap = 1.1 },
 			{ id = "flyer", count = 6, delay = 1, gap = 1.0 },
+			{ id = "juggernaut", count = 2, delay = 3, gap = 2.0 },
 		},
 	},
 	[29] = {
@@ -250,6 +259,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "runner", count = 14, delay = 0, gap = 0.35 },
 			{ id = "stealth", count = 6, delay = 1, gap = 0.9 },
+			{ id = "wisp", count = 8, delay = 2, gap = 0.5 },
 		},
 	},
 	[32] = {
@@ -262,6 +272,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "flyer", count = 10, delay = 0, gap = 0.7 },
 			{ id = "shielded", count = 6, delay = 1, gap = 1.2 },
+			{ id = "leech", count = 3, delay = 3, gap = 2.0 },
 		},
 	},
 	[34] = {
@@ -280,7 +291,9 @@ Waves.Composition = {
 		enemies = {
 			{ id = "stealth", count = 8, delay = 0, gap = 0.8 },
 			{ id = "flyer", count = 8, delay = 1, gap = 0.8 },
-			{ id = "brute", count = 4, delay = 2, gap = 2.0 },
+			-- Wave 35 is a light swarm wave; keep this step under 3x its health.
+			{ id = "brute", count = 3, delay = 2, gap = 2.0 },
+			{ id = "splitter", count = 2, delay = 3, gap = 1.4 },
 		},
 	},
 	[37] = {
@@ -303,6 +316,7 @@ Waves.Composition = {
 			{ id = "tank", count = 8, delay = 1, gap = 1.0 },
 			{ id = "shielded", count = 8, delay = 2, gap = 1.0 },
 			{ id = "healer", count = 6, delay = 3, gap = 1.5 },
+			{ id = "juggernaut", count = 2, delay = 3, gap = 2.0 },
 		},
 	},
 
@@ -323,6 +337,7 @@ Waves.EndlessMix = {
 		enemies = {
 			{ id = "runner", count = 18, delay = 0, gap = 0.3 },
 			{ id = "flyer", count = 10, delay = 1, gap = 0.7 },
+			{ id = "wisp", count = 12, delay = 2, gap = 0.4 },
 		},
 	},
 	{
@@ -330,12 +345,14 @@ Waves.EndlessMix = {
 			{ id = "tank", count = 10, delay = 0, gap = 1.0 },
 			{ id = "healer", count = 8, delay = 1, gap = 1.4 },
 			{ id = "armored", count = 10, delay = 2, gap = 0.9 },
+			{ id = "juggernaut", count = 3, delay = 3, gap = 2.0 },
 		},
 	},
 	{
 		enemies = {
 			{ id = "swarm", count = 26, delay = 0, gap = 0.2 },
 			{ id = "stealth", count = 10, delay = 1, gap = 0.7 },
+			{ id = "splitter", count = 6, delay = 2, gap = 1.2 },
 		},
 	},
 	{
@@ -343,6 +360,8 @@ Waves.EndlessMix = {
 			{ id = "brute", count = 10, delay = 0, gap = 1.2 },
 			{ id = "shielded", count = 10, delay = 1, gap = 1.0 },
 			{ id = "flyer", count = 8, delay = 2, gap = 0.8 },
+			{ id = "warden", count = 4, delay = 3, gap = 1.6 },
+			{ id = "leech", count = 4, delay = 4, gap = 1.6 },
 		},
 	},
 }
@@ -448,7 +467,11 @@ function Waves.Build(number)
 		enemyTotal = enemyTotal + count
 	end
 
+	-- Endless keeps a climax: every 10th wave after 40 brings the Rift Warden.
 	local bossId = row.bossId
+	if not bossId and endless and wave % 10 == 0 then
+		bossId = Enemies.endlessBossId or "boss5"
+	end
 	if bossId then
 		table.insert(groups, {
 			enemy = bossId,
@@ -484,10 +507,40 @@ function Waves.totalEnemies(number)
 	return built.total
 end
 
+-- Ordered, de-duplicated summary of one wave for the HUD preview.
+-- Returns { { id, name, count, boss }, ... } in first-seen order.
+function Waves.preview(number)
+	local built = Waves.Build(number)
+	local order = {}
+	local seen = {}
+	for _, group in ipairs(built.groups or {}) do
+		local enemyId = group.enemy
+		local def = Enemies.byId[enemyId]
+		if def then
+			local entry = seen[enemyId]
+			if not entry then
+				entry = {
+					id = enemyId,
+					name = def.name or enemyId,
+					count = 0,
+					boss = group.isBoss == true or def.isBoss == true,
+				}
+				seen[enemyId] = entry
+				table.insert(order, entry)
+			end
+			entry.count = entry.count + math.max(1, tonumber(group.count) or 1)
+		end
+	end
+	return order
+end
+
 -- True for 10, 20, 30, 40 and every 10th endless wave.
 function Waves.isBossWave(number)
 	local wave = math.max(1, math.floor(tonumber(number) or 1))
-	return wave <= Waves.MAX and Waves.Composition[wave] ~= nil and Waves.Composition[wave].bossId ~= nil
+	if wave <= Waves.MAX then
+		return Waves.Composition[wave] ~= nil and Waves.Composition[wave].bossId ~= nil
+	end
+	return wave % 10 == 0
 end
 
 return Waves

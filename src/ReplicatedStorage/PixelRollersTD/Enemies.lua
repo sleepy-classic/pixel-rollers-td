@@ -14,6 +14,12 @@
 	  summon     - boss 2: spawns 3 swarm every 6 s
 	  stunTowers - boss 3: disables towers within 22 studs for 3 s
 	  heal       - boss 4 and the healer: heals nearby enemies over time
+	  split      - splitter: breaks into 2 swarmlings on death
+	  jam        - warden and boss 5: disables towers within 20 studs for 2 s every 7 s
+	  regen      - leech: heals itself and nearby enemies
+
+	`counter` is a documentation field: it names the tower job that answers the
+	type, so the wave preview and BALANCE.md agree.
 ]]
 
 local Enemies = {}
@@ -192,6 +198,113 @@ Enemies.list = {
 	-- =====================================================================
 	-- BOSSES (4) - one every 10 waves, each with a different mechanic.
 	-- =====================================================================
+	-- =====================================================================
+	-- CONTENT PACK (5) - each one has one job and one counter.
+	-- =====================================================================
+	{
+		id = "splitter",
+		name = "Splitter",
+		hp = 95,
+		speed = 5.2,
+		reward = 5,
+		armor = 2,
+		flying = false,
+		stealth = false,
+		shield = 0,
+		heal = 0,
+		leak = 2,
+		size = Vector3.new(2.2, 2.0, 2.2),
+		colors = { base = rgb(120, 70, 160), accent = rgb(150, 255, 130) },
+		shape = "wide",
+		ability = "split",
+		splitId = "swarm",
+		splitCount = 2,
+		counter = "splash",
+		isBoss = false,
+	},
+	{
+		id = "wisp",
+		name = "Wisp",
+		hp = 26,
+		speed = 11.0,
+		reward = 2,
+		armor = 0,
+		flying = true,
+		stealth = false,
+		shield = 0,
+		heal = 0,
+		leak = 1,
+		size = Vector3.new(1.2, 1.0, 1.2),
+		colors = { base = rgb(70, 200, 220), accent = rgb(210, 255, 255) },
+		shape = "orb",
+		ability = "none",
+		counter = "antiair",
+		isBoss = false,
+	},
+	{
+		id = "juggernaut",
+		name = "Juggernaut",
+		hp = 320,
+		speed = 2.6,
+		reward = 14,
+		armor = 14,
+		flying = false,
+		stealth = false,
+		shield = 140,
+		heal = 0,
+		leak = 4,
+		size = Vector3.new(3.2, 3.0, 3.2),
+		colors = { base = rgb(74, 84, 92), accent = rgb(255, 196, 96) },
+		shape = "wide",
+		ability = "none",
+		counter = "shred",
+		isBoss = false,
+	},
+	{
+		id = "warden",
+		name = "Warden",
+		hp = 140,
+		speed = 4.8,
+		reward = 8,
+		armor = 3,
+		flying = false,
+		stealth = false,
+		shield = 0,
+		heal = 0,
+		leak = 2,
+		size = Vector3.new(1.9, 2.6, 1.9),
+		colors = { base = rgb(58, 44, 96), accent = rgb(190, 140, 255) },
+		shape = "tall",
+		ability = "jam",
+		jamRadius = 20,
+		jamInterval = 7,
+		jamTime = 2,
+		counter = "sniper",
+		isBoss = false,
+	},
+	{
+		id = "leech",
+		name = "Leech",
+		hp = 150,
+		speed = 4.0,
+		reward = 6,
+		armor = 2,
+		flying = false,
+		stealth = false,
+		shield = 0,
+		heal = 8,
+		leak = 2,
+		size = Vector3.new(1.9, 2.3, 1.9),
+		colors = { base = rgb(120, 36, 48), accent = rgb(255, 120, 140) },
+		shape = "tall",
+		ability = "regen",
+		counter = "execute",
+		isBoss = false,
+	},
+
+	-- =====================================================================
+	-- BOSSES (5) - one every 10 waves, each with a different mechanic.
+	-- =====================================================================
 	{
 		id = "boss1",
 		name = "Dread Roller",
@@ -268,6 +381,29 @@ Enemies.list = {
 		ability = "heal",          -- heals nearby enemies and itself
 		isBoss = true,
 	},
+	{
+		id = "boss5",
+		name = "Rift Warden",
+		hp = 7000,
+		bossBaseHp = 7000,
+		speed = 3.0,
+		reward = 260,
+		armor = 14,
+		flying = false,
+		stealth = false,
+		shield = 500,
+		heal = 0,
+		leak = 10,
+		size = Vector3.new(7.5, 7.5, 7.5),
+		colors = { base = rgb(20, 34, 40), accent = rgb(120, 255, 240) },
+		shape = "spike",
+		ability = "jam",          -- endless boss: disables nearby towers
+		jamRadius = 26,
+		jamInterval = 8,
+		jamTime = 2.5,
+		counter = "sniper",
+		isBoss = true,
+	},
 }
 
 Enemies.byId = {}
@@ -277,6 +413,8 @@ end
 
 -- Boss order used by Waves for waves 10 / 20 / 30 / 40.
 Enemies.bossOrder = { "boss1", "boss2", "boss3", "boss4" }
+-- Endless boss: every 10th wave after 40, so endless keeps a climax.
+Enemies.endlessBossId = "boss5"
 
 function Enemies.exists(enemyId)
 	return type(enemyId) == "string" and Enemies.byId[enemyId] ~= nil

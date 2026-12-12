@@ -53,6 +53,7 @@ print(string.format(
 ))
 
 -- Startup path check. One PASS line, or a list of the paths that are missing.
+-- SelfCheck.run prints the content counts line before it.
 -- Run it again from the command bar with
 --   require(game.ServerScriptService.PixelRollersTD.SelfCheck).run()
 SelfCheck.start()

@@ -70,6 +70,8 @@ Config.Gameplay = {
 	IntermissionSeconds = 15,       -- time to build between waves
 	FirstWaveDelay = 8,
 	UpgradeLevels = 3,
+	SpeedOptions = { 1, 2 },        -- the 2x button only offers these values
+	AutoNextDelay = 2,             -- seconds to the next wave when auto-start is on
 	DamageVariance = 0.06,          -- only used for visual number variety
 	BuffAuraRadius = 10,
 	MaxMatchMinutes = 45,
@@ -89,6 +91,8 @@ Config.RateLimits = {
 	ClaimDaily = { rate = 0.5, burst = 1 },
 	StartWave = { rate = 1, burst = 2 },
 	SetMap = { rate = 1, burst = 2 },
+	SetSpeed = { rate = 2, burst = 4 },
+	AutoNext = { rate = 1, burst = 3 },
 }
 
 -- ------------------------------------------------------------ persistence --
@@ -148,6 +152,8 @@ Config.Remotes = {
 	SetLoadout = "SetLoadout",
 	StartWave = "StartWave",
 	SetMap = "SetMap",
+	SetSpeed = "SetSpeed",
+	AutoNext = "AutoNext",
 	ClaimDaily = "ClaimDaily",
 	ClaimQuest = "ClaimQuest",
 	ClaimAchievement = "ClaimAchievement",

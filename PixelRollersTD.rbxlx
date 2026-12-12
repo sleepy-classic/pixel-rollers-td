@@ -195,6 +195,8 @@ Config.Gameplay = {
 	IntermissionSeconds = 15,       -- time to build between waves
 	FirstWaveDelay = 8,
 	UpgradeLevels = 3,
+	SpeedOptions = { 1, 2 },        -- the 2x button only offers these values
+	AutoNextDelay = 2,             -- seconds to the next wave when auto-start is on
 	DamageVariance = 0.06,          -- only used for visual number variety
 	BuffAuraRadius = 10,
 	MaxMatchMinutes = 45,
@@ -214,6 +216,8 @@ Config.RateLimits = {
 	ClaimDaily = { rate = 0.5, burst = 1 },
 	StartWave = { rate = 1, burst = 2 },
 	SetMap = { rate = 1, burst = 2 },
+	SetSpeed = { rate = 2, burst = 4 },
+	AutoNext = { rate = 1, burst = 3 },
 }
 
 -- ------------------------------------------------------------ persistence --
@@ -273,6 +277,8 @@ Config.Remotes = {
 	SetLoadout = "SetLoadout",
 	StartWave = "StartWave",
 	SetMap = "SetMap",
+	SetSpeed = "SetSpeed",
+	AutoNext = "AutoNext",
 	ClaimDaily = "ClaimDaily",
 	ClaimQuest = "ClaimQuest",
 	ClaimAchievement = "ClaimAchievement",
@@ -330,6 +336,12 @@ return Config
 	  summon     - boss 2: spawns 3 swarm every 6 s
 	  stunTowers - boss 3: disables towers within 22 studs for 3 s
 	  heal       - boss 4 and the healer: heals nearby enemies over time
+	  split      - splitter: breaks into 2 swarmlings on death
+	  jam        - warden and boss 5: disables towers within 20 studs for 2 s every 7 s
+	  regen      - leech: heals itself and nearby enemies
+
+	`counter` is a documentation field: it names the tower job that answers the
+	type, so the wave preview and BALANCE.md agree.
 ]]
 
 local Enemies = {}
@@ -508,6 +520,113 @@ Enemies.list = {
 	-- =====================================================================
 	-- BOSSES (4) - one every 10 waves, each with a different mechanic.
 	-- =====================================================================
+	-- =====================================================================
+	-- CONTENT PACK (5) - each one has one job and one counter.
+	-- =====================================================================
+	{
+		id = "splitter",
+		name = "Splitter",
+		hp = 95,
+		speed = 5.2,
+		reward = 5,
+		armor = 2,
+		flying = false,
+		stealth = false,
+		shield = 0,
+		heal = 0,
+		leak = 2,
+		size = Vector3.new(2.2, 2.0, 2.2),
+		colors = { base = rgb(120, 70, 160), accent = rgb(150, 255, 130) },
+		shape = "wide",
+		ability = "split",
+		splitId = "swarm",
+		splitCount = 2,
+		counter = "splash",
+		isBoss = false,
+	},
+	{
+		id = "wisp",
+		name = "Wisp",
+		hp = 26,
+		speed = 11.0,
+		reward = 2,
+		armor = 0,
+		flying = true,
+		stealth = false,
+		shield = 0,
+		heal = 0,
+		leak = 1,
+		size = Vector3.new(1.2, 1.0, 1.2),
+		colors = { base = rgb(70, 200, 220), accent = rgb(210, 255, 255) },
+		shape = "orb",
+		ability = "none",
+		counter = "antiair",
+		isBoss = false,
+	},
+	{
+		id = "juggernaut",
+		name = "Juggernaut",
+		hp = 320,
+		speed = 2.6,
+		reward = 14,
+		armor = 14,
+		flying = false,
+		stealth = false,
+		shield = 140,
+		heal = 0,
+		leak = 4,
+		size = Vector3.new(3.2, 3.0, 3.2),
+		colors = { base = rgb(74, 84, 92), accent = rgb(255, 196, 96) },
+		shape = "wide",
+		ability = "none",
+		counter = "shred",
+		isBoss = false,
+	},
+	{
+		id = "warden",
+		name = "Warden",
+		hp = 140,
+		speed = 4.8,
+		reward = 8,
+		armor = 3,
+		flying = false,
+		stealth = false,
+		shield = 0,
+		heal = 0,
+		leak = 2,
+		size = Vector3.new(1.9, 2.6, 1.9),
+		colors = { base = rgb(58, 44, 96), accent = rgb(190, 140, 255) },
+		shape = "tall",
+		ability = "jam",
+		jamRadius = 20,
+		jamInterval = 7,
+		jamTime = 2,
+		counter = "sniper",
+		isBoss = false,
+	},
+	{
+		id = "leech",
+		name = "Leech",
+		hp = 150,
+		speed = 4.0,
+		reward = 6,
+		armor = 2,
+		flying = false,
+		stealth = false,
+		shield = 0,
+		heal = 8,
+		leak = 2,
+		size = Vector3.new(1.9, 2.3, 1.9),
+		colors = { base = rgb(120, 36, 48), accent = rgb(255, 120, 140) },
+		shape = "tall",
+		ability = "regen",
+		counter = "execute",
+		isBoss = false,
+	},
+
+	-- =====================================================================
+	-- BOSSES (5) - one every 10 waves, each with a different mechanic.
+	-- =====================================================================
 	{
 		id = "boss1",
 		name = "Dread Roller",
@@ -584,6 +703,29 @@ Enemies.list = {
 		ability = "heal",          -- heals nearby enemies and itself
 		isBoss = true,
 	},
+	{
+		id = "boss5",
+		name = "Rift Warden",
+		hp = 7000,
+		bossBaseHp = 7000,
+		speed = 3.0,
+		reward = 260,
+		armor = 14,
+		flying = false,
+		stealth = false,
+		shield = 500,
+		heal = 0,
+		leak = 10,
+		size = Vector3.new(7.5, 7.5, 7.5),
+		colors = { base = rgb(20, 34, 40), accent = rgb(120, 255, 240) },
+		shape = "spike",
+		ability = "jam",          -- endless boss: disables nearby towers
+		jamRadius = 26,
+		jamInterval = 8,
+		jamTime = 2.5,
+		counter = "sniper",
+		isBoss = true,
+	},
 }
 
 Enemies.byId = {}
@@ -593,6 +735,8 @@ end
 
 -- Boss order used by Waves for waves 10 / 20 / 30 / 40.
 Enemies.bossOrder = { "boss1", "boss2", "boss3", "boss4" }
+-- Endless boss: every 10th wave after 40, so endless keeps a climax.
+Enemies.endlessBossId = "boss5"
 
 function Enemies.exists(enemyId)
 	return type(enemyId) == "string" and Enemies.byId[enemyId] ~= nil
@@ -864,6 +1008,7 @@ local function makeMap(definition)
 		order = definition.order,
 		difficulty = definition.difficulty,
 		desc = definition.desc,
+		modifier = definition.modifier,
 		theme = definition.theme,
 		style = definition.style,
 		origin = ORIGIN,
@@ -892,6 +1037,19 @@ Maps.list = {
 		desc = "A long glitching circuit board. Wide lanes reward splash towers.",
 		style = "neon",
 		padKeep = 88,
+		-- Map modifier: shown on the map card and applied by the server.
+		-- enemySpeed / waveCoins / towerDamage are multipliers; burn is a DoT
+		-- applied to every enemy when it spawns.
+		modifier = {
+			id = "overclock",
+			name = "OVERCLOCK",
+			short = "Enemies move 12% faster.",
+			desc = "The circuit overclocks every enemy: +12% move speed, no extra pay.",
+			enemySpeed = 1.12,
+			waveCoins = 1.0,
+			towerDamage = 1.0,
+			burn = nil,
+		},
 		corners = {
 			{ 1, 4 }, { 22, 4 }, { 22, 9 }, { 4, 9 }, { 4, 15 }, { 21, 15 }, { 21, 21 }, { 12, 21 },
 		},
@@ -932,6 +1090,16 @@ Maps.list = {
 		desc = "Four sharp turns through a sugar factory. Chokepoints everywhere.",
 		style = "candy",
 		padKeep = 85,
+		modifier = {
+			id = "sugarrush",
+			name = "SUGAR RUSH",
+			short = "+25% wave coins, towers deal 10% less.",
+			desc = "The factory pays well and builds cheap: +25% wave coins, -10% tower damage.",
+			enemySpeed = 1.0,
+			waveCoins = 1.25,
+			towerDamage = 0.9,
+			burn = nil,
+		},
 		corners = {
 			{ 1, 3 }, { 20, 3 }, { 20, 8 }, { 6, 8 }, { 6, 13 }, { 20, 13 }, { 20, 18 }, { 5, 18 }, { 5, 23 }, { 13, 23 },
 		},
@@ -972,6 +1140,16 @@ Maps.list = {
 		desc = "A spiral down into the caldera. Every pad watches the whole climb.",
 		style = "volcano",
 		padKeep = 62,
+		modifier = {
+			id = "caldera",
+			name = "CALDERA",
+			short = "Enemies burn for 8 HP/s for 3 s.",
+			desc = "The caldera sets every enemy alight: 8 damage per second for 3 seconds.",
+			enemySpeed = 1.0,
+			waveCoins = 1.0,
+			towerDamage = 1.0,
+			burn = { dps = 8, duration = 3 },
+		},
 		corners = {
 			{ 1, 1 }, { 24, 1 }, { 24, 24 }, { 4, 24 }, { 4, 6 }, { 20, 6 }, { 20, 19 }, { 9, 19 },
 			{ 9, 11 }, { 15, 11 }, { 15, 15 }, { 12, 15 }, { 12, 13 },
@@ -1010,6 +1188,24 @@ for _, map in ipairs(Maps.list) do
 end
 
 Maps.default = "neon"
+
+-- Never nil: a map without a modifier returns a harmless 1x entry, so the
+-- server can multiply by these fields without a nil check at every site.
+Maps.NO_MODIFIER = {
+	id = "none",
+	name = "NO MODIFIER",
+	short = "Standard rules.",
+	desc = "Standard rules.",
+	enemySpeed = 1,
+	waveCoins = 1,
+	towerDamage = 1,
+	burn = nil,
+}
+
+function Maps.modifierOf(id)
+	local map = Maps.byId[id]
+	return (map and map.modifier) or Maps.NO_MODIFIER
+end
 
 function Maps.get(id)
 	return Maps.byId[id] or Maps.byId[Maps.default]
@@ -1172,6 +1368,9 @@ function Profile.new()
 		purchases = {},           -- [PurchaseId] = true, keeps receipts idempotent
 		pity = 0,
 		bestWave = 0,
+		-- Highest designed wave per map, and highest endless wave per map.
+		mapBests = {},
+		endlessBests = {},
 		totalRolls = 0,
 		totalKills = 0,
 		luckUntil = 0,
@@ -1226,6 +1425,27 @@ function Profile.repair(raw)
 	number("totalKills", profile.totalKills, 0)
 	number("luckUntil", profile.luckUntil, 0)
 	number("luckMult", profile.luckMult, 1, 10)
+
+	-- Per-map bests: string keys (map ids), whole numbers clamped to a sane
+	-- range. Junk entries are dropped instead of failing the whole load.
+	local function repairBests(key)
+		local source = raw[key]
+		if type(source) ~= "table" then
+			return
+		end
+		local count = 0
+		for mapId, value in pairs(source) do
+			if type(mapId) == "string" and #mapId > 0 and #mapId <= 16 and count < 20 then
+				local best = tonumber(value)
+				if best and best == best then
+					profile[key][mapId] = math.clamp(math.floor(best), 0, 10000)
+					count += 1
+				end
+			end
+		end
+	end
+	repairBests("mapBests")
+	repairBests("endlessBests")
 
 	if type(raw.inventory) == "table" then
 		for towerId, entry in pairs(raw.inventory) do
@@ -2089,6 +2309,192 @@ Towers.list = {
 		targeting = "Strongest",
 		desc = "Collapses space: armour-ignoring shots that pierce and erase weak enemies.",
 	},
+
+	-- =====================================================================
+	-- CONTENT PACK (7) - one new job each. Numbers live in BALANCE.md.
+	-- Every tower here has a named `special` that runs at level 4.
+	-- =====================================================================
+	{
+		id = "glacier",
+		name = "Glacier Field",
+		rarity = "Uncommon",
+		cost = 190,
+		damage = 0,
+		range = 14,
+		fireRate = 0,
+		ability = "slowField",
+		params = { radius = 12, slowFactor = 0.55, duration = 0.9, tick = 0.5 },
+		upgrades = {
+			{ cost = 361, damage = 0, range = 15, fireRate = 0 },
+			{ cost = 686, damage = 0, range = 16, fireRate = 0 },
+			{ cost = 1303, damage = 0, range = 17, fireRate = 0 },
+		},
+		colors = { base = rgb(96, 168, 210), accent = rgb(210, 246, 255) },
+		shape = "dome",
+		targeting = "Closest",
+		desc = "A frozen dome that slows every enemy inside it. No aiming needed.",
+		special = {
+			name = "Deep Freeze",
+			desc = "Slow 55% instead of 45%, and 2 studs more reach.",
+			params = { slowFactor = 0.45 },
+			rangeBonus = 2,
+		},
+	},
+	{
+		id = "flak",
+		name = "Flak Nest",
+		rarity = "Rare",
+		cost = 230,
+		damage = 14,
+		range = 18,
+		fireRate = 1.4,
+		ability = "antiair",
+		params = { airMult = 2.2, groundMult = 0.6 },
+		upgrades = {
+			{ cost = 437, damage = 23, range = 19, fireRate = 1.5 },
+			{ cost = 830, damage = 38, range = 20, fireRate = 1.6 },
+			{ cost = 1577, damage = 63, range = 21, fireRate = 1.7 },
+		},
+		colors = { base = rgb(70, 84, 70), accent = rgb(255, 170, 80) },
+		shape = "twin",
+		targeting = "First",
+		desc = "Twin flak guns. Hits flying enemies for 2.2x and ground for 0.6x.",
+		special = {
+			name = "Skyfall",
+			desc = "Flying enemies take 3x damage, and 2 studs more reach.",
+			params = { airMult = 3.0 },
+			rangeBonus = 2,
+		},
+	},
+	{
+		id = "till",
+		name = "Toll Booth",
+		rarity = "Rare",
+		cost = 210,
+		damage = 6,
+		range = 14,
+		fireRate = 1.0,
+		ability = "bounty",
+		params = { radius = 14, coinsPerKill = 3 },
+		upgrades = {
+			{ cost = 399, damage = 10, range = 15, fireRate = 1.1 },
+			{ cost = 758, damage = 16, range = 16, fireRate = 1.2 },
+			{ cost = 1440, damage = 27, range = 17, fireRate = 1.3 },
+		},
+		colors = { base = rgb(120, 96, 40), accent = rgb(255, 220, 100) },
+		shape = "cube",
+		targeting = "First",
+		desc = "Pays 3 coins for every kill inside its ring. Kill it, get paid.",
+		special = {
+			name = "Tollgate",
+			desc = "Pays 6 coins per kill and covers 4 studs more.",
+			params = { coinsPerKill = 6, radius = 18 },
+		},
+	},
+	{
+		id = "metronome",
+		name = "Tempo Post",
+		rarity = "Epic",
+		cost = 360,
+		damage = 0,
+		range = 11,
+		fireRate = 0,
+		ability = "haste",
+		params = { radius = 11, buffRate = 0.20 },
+		upgrades = {
+			{ cost = 684, damage = 0, range = 12, fireRate = 0 },
+			{ cost = 1300, damage = 0, range = 13, fireRate = 0 },
+			{ cost = 2470, damage = 0, range = 14, fireRate = 0 },
+		},
+		colors = { base = rgb(90, 60, 120), accent = rgb(180, 255, 190) },
+		shape = "spike",
+		targeting = "Closest",
+		desc = "Keeps the beat: nearby towers fire 20% faster.",
+		special = {
+			name = "Downbeat",
+			desc = "Nearby towers fire 32% faster, with 2 studs more reach.",
+			params = { buffRate = 0.32 },
+			rangeBonus = 2,
+		},
+	},
+	{
+		id = "lance",
+		name = "Lance Array",
+		rarity = "Epic",
+		cost = 400,
+		damage = 22,
+		range = 17,
+		fireRate = 1.6,
+		ability = "beam",
+		params = { armorPierce = 0.25, rampPerSecond = 0.06, rampCap = 0.6 },
+		upgrades = {
+			{ cost = 760, damage = 36, range = 18, fireRate = 1.7 },
+			{ cost = 1444, damage = 60, range = 19, fireRate = 1.8 },
+			{ cost = 2744, damage = 99, range = 20, fireRate = 1.9 },
+		},
+		colors = { base = rgb(40, 62, 92), accent = rgb(140, 240, 255) },
+		shape = "tall",
+		targeting = "Strongest",
+		desc = "A cutting beam that grows stronger the longer it holds one target.",
+		special = {
+			name = "Overcharge",
+			desc = "The beam ramps to +90% instead of +60%, and 2 studs more reach.",
+			params = { rampCap = 0.9 },
+			rangeBonus = 2,
+		},
+	},
+	{
+		id = "mortar",
+		name = "Mortar Pit",
+		rarity = "Rare",
+		cost = 260,
+		damage = 55,
+		range = 30,
+		fireRate = 0.45,
+		ability = "mortar",
+		params = { minRange = 8, radius = 8, mult = 0.7 },
+		upgrades = {
+			{ cost = 494, damage = 91, range = 32, fireRate = 0.5 },
+			{ cost = 939, damage = 151, range = 34, fireRate = 0.55 },
+			{ cost = 1784, damage = 250, range = 36, fireRate = 0.6 },
+		},
+		colors = { base = rgb(88, 74, 60), accent = rgb(255, 150, 70) },
+		shape = "wide",
+		targeting = "Strongest",
+		desc = "Lobs shells far down the lane. Cannot hit enemies closer than 8 studs.",
+		special = {
+			name = "Siege",
+			desc = "Blast radius 11 and 4 studs more reach.",
+			params = { radius = 11 },
+			rangeBonus = 4,
+		},
+	},
+	{
+		id = "beacon",
+		name = "Mark Beacon",
+		rarity = "Legendary",
+		cost = 620,
+		damage = 0,
+		range = 16,
+		fireRate = 0,
+		ability = "mark",
+		params = { radius = 16, bonus = 0.30 },
+		upgrades = {
+			{ cost = 1178, damage = 0, range = 17, fireRate = 0 },
+			{ cost = 2238, damage = 0, range = 18, fireRate = 0 },
+			{ cost = 4253, damage = 0, range = 19, fireRate = 0 },
+		},
+		colors = { base = rgb(60, 40, 80), accent = rgb(255, 120, 200) },
+		shape = "orb",
+		targeting = "Closest",
+		desc = "Paints every enemy in its ring: all towers deal 30% more to them.",
+		special = {
+			name = "Beacon Lock",
+			desc = "Marked enemies take 45% more damage, and 4 studs more reach.",
+			params = { bonus = 0.45 },
+			rangeBonus = 4,
+		},
+	},
 }
 
 -- --------------------------------------------------------------- indexes --
@@ -2101,6 +2507,8 @@ Towers.abilityKeys = {
 	"splash", "slow", "poison", "chain", "buff", "sniper", "income", "burn", "stun",
 	"shred", "crit", "summon", "knockback", "trueDamage", "multishot", "auraDamage",
 	"rangeBuff", "freeze", "execute", "none",
+	-- content pack
+	"slowField", "antiair", "bounty", "haste", "beam", "mortar", "mark",
 }
 
 function Towers.byRarity(rarityName)
@@ -2475,6 +2883,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "runner", count = 8, delay = 0, gap = 0.8 },
 			{ id = "armored", count = 2, delay = 3, gap = 2.0 },
+			{ id = "splitter", count = 1, delay = 6, gap = 2.0 },   -- first splitter
 		},
 	},
 	[8] = {
@@ -2488,6 +2897,7 @@ Waves.Composition = {
 			{ id = "healer", count = 2, delay = 0, gap = 3.0 },
 			{ id = "tank", count = 3, delay = 1, gap = 2.0 },
 			{ id = "runner", count = 6, delay = 2, gap = 0.8 },
+			{ id = "leech", count = 1, delay = 5, gap = 2.0 },      -- first leech
 		},
 	},
 
@@ -2508,6 +2918,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "shielded", count = 3, delay = 0, gap = 2.0 },
 			{ id = "flyer", count = 4, delay = 1, gap = 1.2 },
+			{ id = "wisp", count = 4, delay = 3, gap = 0.8 },       -- first wisp
 		},
 	},
 	[13] = {
@@ -2520,6 +2931,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "armored", count = 4, delay = 0, gap = 1.6 },
 			{ id = "swarm", count = 10, delay = 1, gap = 0.4 },
+			{ id = "juggernaut", count = 1, delay = 5, gap = 2.0 },  -- first juggernaut
 		},
 	},
 	[15] = {
@@ -2539,6 +2951,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "shielded", count = 4, delay = 0, gap = 1.6 },
 			{ id = "brute", count = 3, delay = 1, gap = 2.5 },
+			{ id = "warden", count = 1, delay = 4, gap = 2.0 },      -- first warden
 		},
 	},
 	[18] = {
@@ -2569,6 +2982,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "stealth", count = 5, delay = 0, gap = 1.0 },
 			{ id = "healer", count = 4, delay = 1, gap = 2.0 },
+			{ id = "splitter", count = 2, delay = 3, gap = 1.6 },
 		},
 	},
 	[22] = {
@@ -2581,6 +2995,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "shielded", count = 5, delay = 0, gap = 1.4 },
 			{ id = "armored", count = 5, delay = 1, gap = 1.4 },
+			{ id = "wisp", count = 6, delay = 3, gap = 0.6 },
 		},
 	},
 	[24] = {
@@ -2599,6 +3014,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "stealth", count = 6, delay = 0, gap = 0.9 },
 			{ id = "shielded", count = 4, delay = 1, gap = 1.5 },
+			{ id = "warden", count = 2, delay = 3, gap = 2.0 },
 		},
 	},
 	[27] = {
@@ -2611,6 +3027,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "armored", count = 8, delay = 0, gap = 1.1 },
 			{ id = "flyer", count = 6, delay = 1, gap = 1.0 },
+			{ id = "juggernaut", count = 2, delay = 3, gap = 2.0 },
 		},
 	},
 	[29] = {
@@ -2635,6 +3052,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "runner", count = 14, delay = 0, gap = 0.35 },
 			{ id = "stealth", count = 6, delay = 1, gap = 0.9 },
+			{ id = "wisp", count = 8, delay = 2, gap = 0.5 },
 		},
 	},
 	[32] = {
@@ -2647,6 +3065,7 @@ Waves.Composition = {
 		enemies = {
 			{ id = "flyer", count = 10, delay = 0, gap = 0.7 },
 			{ id = "shielded", count = 6, delay = 1, gap = 1.2 },
+			{ id = "leech", count = 3, delay = 3, gap = 2.0 },
 		},
 	},
 	[34] = {
@@ -2665,7 +3084,9 @@ Waves.Composition = {
 		enemies = {
 			{ id = "stealth", count = 8, delay = 0, gap = 0.8 },
 			{ id = "flyer", count = 8, delay = 1, gap = 0.8 },
-			{ id = "brute", count = 4, delay = 2, gap = 2.0 },
+			-- Wave 35 is a light swarm wave; keep this step under 3x its health.
+			{ id = "brute", count = 3, delay = 2, gap = 2.0 },
+			{ id = "splitter", count = 2, delay = 3, gap = 1.4 },
 		},
 	},
 	[37] = {
@@ -2688,6 +3109,7 @@ Waves.Composition = {
 			{ id = "tank", count = 8, delay = 1, gap = 1.0 },
 			{ id = "shielded", count = 8, delay = 2, gap = 1.0 },
 			{ id = "healer", count = 6, delay = 3, gap = 1.5 },
+			{ id = "juggernaut", count = 2, delay = 3, gap = 2.0 },
 		},
 	},
 
@@ -2708,6 +3130,7 @@ Waves.EndlessMix = {
 		enemies = {
 			{ id = "runner", count = 18, delay = 0, gap = 0.3 },
 			{ id = "flyer", count = 10, delay = 1, gap = 0.7 },
+			{ id = "wisp", count = 12, delay = 2, gap = 0.4 },
 		},
 	},
 	{
@@ -2715,12 +3138,14 @@ Waves.EndlessMix = {
 			{ id = "tank", count = 10, delay = 0, gap = 1.0 },
 			{ id = "healer", count = 8, delay = 1, gap = 1.4 },
 			{ id = "armored", count = 10, delay = 2, gap = 0.9 },
+			{ id = "juggernaut", count = 3, delay = 3, gap = 2.0 },
 		},
 	},
 	{
 		enemies = {
 			{ id = "swarm", count = 26, delay = 0, gap = 0.2 },
 			{ id = "stealth", count = 10, delay = 1, gap = 0.7 },
+			{ id = "splitter", count = 6, delay = 2, gap = 1.2 },
 		},
 	},
 	{
@@ -2728,6 +3153,8 @@ Waves.EndlessMix = {
 			{ id = "brute", count = 10, delay = 0, gap = 1.2 },
 			{ id = "shielded", count = 10, delay = 1, gap = 1.0 },
 			{ id = "flyer", count = 8, delay = 2, gap = 0.8 },
+			{ id = "warden", count = 4, delay = 3, gap = 1.6 },
+			{ id = "leech", count = 4, delay = 4, gap = 1.6 },
 		},
 	},
 }
@@ -2833,7 +3260,11 @@ function Waves.Build(number)
 		enemyTotal = enemyTotal + count
 	end
 
+	-- Endless keeps a climax: every 10th wave after 40 brings the Rift Warden.
 	local bossId = row.bossId
+	if not bossId and endless and wave % 10 == 0 then
+		bossId = Enemies.endlessBossId or "boss5"
+	end
 	if bossId then
 		table.insert(groups, {
 			enemy = bossId,
@@ -2869,10 +3300,40 @@ function Waves.totalEnemies(number)
 	return built.total
 end
 
+-- Ordered, de-duplicated summary of one wave for the HUD preview.
+-- Returns { { id, name, count, boss }, ... } in first-seen order.
+function Waves.preview(number)
+	local built = Waves.Build(number)
+	local order = {}
+	local seen = {}
+	for _, group in ipairs(built.groups or {}) do
+		local enemyId = group.enemy
+		local def = Enemies.byId[enemyId]
+		if def then
+			local entry = seen[enemyId]
+			if not entry then
+				entry = {
+					id = enemyId,
+					name = def.name or enemyId,
+					count = 0,
+					boss = group.isBoss == true or def.isBoss == true,
+				}
+				seen[enemyId] = entry
+				table.insert(order, entry)
+			end
+			entry.count = entry.count + math.max(1, tonumber(group.count) or 1)
+		end
+	end
+	return order
+end
+
 -- True for 10, 20, 30, 40 and every 10th endless wave.
 function Waves.isBossWave(number)
 	local wave = math.max(1, math.floor(tonumber(number) or 1))
-	return wave <= Waves.MAX and Waves.Composition[wave] ~= nil and Waves.Composition[wave].bossId ~= nil
+	if wave <= Waves.MAX then
+		return Waves.Composition[wave] ~= nil and Waves.Composition[wave].bossId ~= nil
+	end
+	return wave % 10 == 0
 end
 
 return Waves
@@ -2930,6 +3391,14 @@ local Towers = require(ReplicatedStorage.PixelRollersTD.Towers)
 local Rarities = require(ReplicatedStorage.PixelRollersTD.Rarities)
 local PoolService = require(script.Parent.PoolService)
 local WaveService = require(script.Parent.WaveService)
+-- The map modifier (Candy Rush weakens towers, the others leave them alone).
+-- A missing module must never take combat down, so it is optional.
+local mapsOk, Maps = pcall(function()
+	return require(ReplicatedStorage.PixelRollersTD:WaitForChild("Maps", 10))
+end)
+if not mapsOk then
+	Maps = nil
+end
 
 local CombatService = {}
 
@@ -2940,10 +3409,19 @@ local selectedUid = {}             -- [Player] = uid with a visible range ring
 local projectiles = {}             -- active projectile records
 local beams = {}                   -- active beam flash records
 local stunUntil = {}               -- [Player] = os.clock() deadline
+local stunZones = {}               -- [Player] = { { untilAt, position, radius } }
 local playerEnemyCache = {}        -- [Player] = array (reused every frame)
 
 local NOW = 0
-local SUPPORT_ABILITIES = { buff = true, rangeBuff = true, income = true }
+-- Support towers never fire: they run a passive tick and buff other towers.
+local SUPPORT_ABILITIES = {
+	buff = true,
+	rangeBuff = true,
+	income = true,
+	slowField = true,
+	haste = true,
+	mark = true,
+}
 
 -- Lazy EconomyService: keeps the module graph free of require cycles.
 local cachedEconomy
@@ -3069,18 +3547,80 @@ local function statsFor(tower)
 	return damage * starBonus, range * (1 + Config.Economy.StarStatBonus * 0.25 * (tower.stars or 0)), fireRate
 end
 
+-- Declared before applyStats so the stat pass can call them.
+local maxLevel, mergedParams
+
 local function applyStats(tower)
 	local damage, range, fireRate = statsFor(tower)
-	tower.damage = damage
-	tower.baseRange = range
-	tower.range = range
-	tower.fireRate = fireRate
+	local special = tower.base.special
+	local damageMult, rateMult, rangeBonus = 1, 1, 0
+	if (tower.level or 1) >= maxLevel() then
+		if type(special) == "table" then
+			damageMult = tonumber(special.damageMult) or 1
+			rateMult = tonumber(special.rateMult) or 1
+			rangeBonus = tonumber(special.rangeBonus) or 0
+		else
+			-- Default max-level special: Overcharge, +15% damage.
+			damageMult = 1.15
+		end
+	end
+	tower.activeParams = mergedParams(tower)
+	tower.damage = damage * damageMult
+	tower.baseRange = range + rangeBonus
+	tower.range = (range + rangeBonus) * (tower.buffRange or 1)
+	tower.baseFireRate = fireRate * rateMult
+	tower.fireRate = tower.baseFireRate * (tower.buffRate or 1)
+	tower.maxed = (tower.level or 1) >= maxLevel()
 end
 
 CombatService.statsFor = statsFor
 
+-- Level 4 (base + all three upgrades) is the max level. Only that level runs
+-- the tower's named special.
+function maxLevel()
+	return (Config.Gameplay and Config.Gameplay.UpgradeLevels or 3) + 1
+end
+
+-- Ability params for the current level: base params, with the special's
+-- overrides merged in at max level. Cached on the tower by applyStats.
+function mergedParams(tower)
+	local base = tower.base.params or {}
+	if (tower.level or 1) < maxLevel() then
+		return base
+	end
+	local special = tower.base.special
+	if type(special) ~= "table" or type(special.params) ~= "table" then
+		return base
+	end
+	local merged = {}
+	for key, value in pairs(base) do
+		merged[key] = value
+	end
+	for key, value in pairs(special.params) do
+		merged[key] = value
+	end
+	return merged
+end
+
 local function ageOf(tower)
-	return (tower.base.params and tower.base.params) or {}
+	return tower.activeParams or (tower.base.params and tower.base.params) or {}
+end
+
+-- Tower damage multiplier from the current map modifier (1 when there is none).
+local function mapDamageMultiplier(player)
+	if not Maps or type(Maps.modifierOf) ~= "function" then
+		return 1
+	end
+	local ok, match = pcall(WaveService.matchOf, player)
+	local mapId = ok and match and match.mapId or nil
+	if not mapId then
+		return 1
+	end
+	local okModifier, modifier = pcall(Maps.modifierOf, mapId)
+	if not okModifier or type(modifier) ~= "table" then
+		return 1
+	end
+	return tonumber(modifier.towerDamage) or 1
 end
 
 local function isAlive(tower)
@@ -3195,23 +3735,34 @@ end
 
 local function pickTarget(tower, enemies)
 	local mode = tower.targeting or "First"
+	local ability = tower.base.ability or "none"
+	local params = ageOf(tower)
+	-- A mortar cannot hit its own doorstep, so near enemies are skipped.
+	local minRange = (ability == "mortar") and (tonumber(params.minRange) or 0) or 0
 	local best = nil
 	local bestScore = nil
 	for _, enemy in ipairs(enemies) do
 		if enemy.alive and enemy.owner == tower.owner and inRange(tower, enemy) then
-			local score
-			if mode == "Last" then
-				score = -enemy.distance
-			elseif mode == "Strongest" then
-				score = enemy.health
-			elseif mode == "Closest" then
-				score = -Util.distance2D(tower.position, enemy.position)
-			else
-				score = enemy.distance
-			end
-			if bestScore == nil or score > bestScore then
-				bestScore = score
-				best = enemy
+			local distance = Util.distance2D(tower.position, enemy.position)
+			if distance >= minRange then
+				local score
+				if mode == "Last" then
+					score = -enemy.distance
+				elseif mode == "Strongest" then
+					score = enemy.health
+				elseif mode == "Closest" then
+					score = -distance
+				else
+					score = enemy.distance
+				end
+				-- Anti-air towers always look up first when something flies.
+				if ability == "antiair" and enemy.flying then
+					score = score + 100000
+				end
+				if bestScore == nil or score > bestScore then
+					bestScore = score
+					best = enemy
+				end
 			end
 		end
 	end
@@ -3284,6 +3835,22 @@ local function applyHit(tower, target, damage, options)
 	local ability = tower.base.ability or "none"
 	local crit = options.crit == true
 	local armorPierce = options.armorPierce or (ability == "sniper" and (params.armorPierce or 0.5)) or nil
+
+	-- Mark beacons: every enemy in a beacon's ring takes extra damage from
+	-- every tower. Read live, so selling the beacon removes the bonus at once.
+	local markMultiplier = 1
+	for _, source in pairs(CombatService.towers) do
+		if source ~= tower and source.owner == tower.owner and source.base.ability == "mark" then
+			local markParams = ageOf(source)
+			if Util.distance2D(source.position, target.position) <= (markParams.radius or 16) then
+				local bonus = 1 + (markParams.bonus or 0.30)
+				if bonus > markMultiplier then
+					markMultiplier = bonus
+				end
+			end
+		end
+	end
+	damage = damage * markMultiplier
 
 	if ability == "execute" then
 		local threshold = params.threshold or 0.15
@@ -3376,6 +3943,16 @@ local function applyHit(tower, target, damage, options)
 		if target.alive and math.random() <= (params.chance or 1) then
 			target.effects.freezeUntil = now + (params.freezeTime or params.duration or 0.8)
 		end
+	elseif ability == "mortar" then
+		-- Shell blast around the impact point. The target already took the
+		-- full hit, so neighbours take a share.
+		local radius = params.radius or 8
+		local mult = params.mult or 0.7
+		for _, enemy in ipairs(enemiesAround(target.position, radius, tower.owner)) do
+			if enemy ~= target and enemy.alive then
+				WaveService.hurt(enemy, damage * mult, tower, {})
+			end
+		end
 	elseif ability == "trueDamage" then
 		-- True damage towers pierce a short line of enemies.
 		local pierce = math.max(0, (params.pierce or 0) - 1)
@@ -3406,6 +3983,22 @@ local function tickPassive(tower, dt)
 			local dps = params.dps or tower.damage
 			for _, enemy in ipairs(enemiesAround(tower.position, radius, tower.owner)) do
 				WaveService.hurt(enemy, dps * every, tower, {})
+			end
+		end
+	elseif ability == "slowField" then
+		-- Area slow: refresh the slow on every enemy in the ring.
+		tower.abilityClock = (tower.abilityClock or 0) + dt
+		local every = params.tick or 0.5
+		if tower.abilityClock >= every then
+			tower.abilityClock = tower.abilityClock - every
+			local radius = params.radius or 12
+			local factor = params.slowFactor or 0.55
+			local duration = params.duration or 0.9
+			for _, enemy in ipairs(enemiesAround(tower.position, radius, tower.owner)) do
+				if enemy.alive then
+					enemy.effects.slowUntil = NOW + duration
+					enemy.effects.slowFactor = math.min(enemy.effects.slowFactor or 1, factor)
+				end
 			end
 		end
 	elseif ability == "summon" then
@@ -3495,7 +4088,10 @@ local function fire(tower, enemies)
 		return
 	end
 
-	local damage = tower.damage * (tower.buffDamage or 1)
+	local damage = tower.damage * (tower.buffDamage or 1) * mapDamageMultiplier(tower.owner)
+	if ability == "antiair" then
+		damage = damage * (target.flying and (params.airMult or 2.2) or (params.groundMult or 0.6))
+	end
 	if ability == "sniper" then
 		damage = damage * (params.damageMult or 1)
 	end
@@ -3508,6 +4104,22 @@ local function fire(tower, enemies)
 	end
 
 	tower.lastTarget = target
+
+	if ability == "beam" then
+		-- A beam that holds one target ramps up its damage, then resets when
+		-- the target changes or dies.
+		if tower.beamTarget == target then
+			tower.beamTime = (tower.beamTime or 0) + (1 / math.max(0.1, tower.fireRate or 1))
+		else
+			tower.beamTarget = target
+			tower.beamTime = 0
+		end
+		local ramp = math.min(params.rampCap or 0.6, (params.rampPerSecond or 0.06) * (tower.beamTime or 0))
+		local colour = (tower.base.colors and tower.base.colors.accent) or Color3.fromRGB(140, 240, 255)
+		beamFlash(tower.position + Vector3.new(0, 3, 0), target.position + Vector3.new(0, 1.6, 0), colour)
+		applyHit(tower, target, damage * (1 + ramp), { crit = crit, armorPierce = params.armorPierce or 0.25 })
+		return
+	end
 
 	if ability == "sniper" then
 		local muzzle = tower.position + Vector3.new(0, 2.4, 0)
@@ -3544,10 +4156,11 @@ local function recomputeAuras()
 	for _, tower in pairs(CombatService.towers) do
 		tower.buffDamage = 1
 		tower.buffRange = 1
+		tower.buffRate = 1
 	end
 	for _, source in pairs(CombatService.towers) do
 		local ability = source.base.ability
-		if ability == "buff" or ability == "rangeBuff" then
+		if ability == "buff" or ability == "rangeBuff" or ability == "haste" then
 			local params = ageOf(source)
 			local radius = params.radius or Config.Gameplay.BuffAuraRadius
 			for _, tower in pairs(CombatService.towers) do
@@ -3555,6 +4168,8 @@ local function recomputeAuras()
 					if Util.distance2D(tower.position, source.position) <= radius then
 						if ability == "buff" then
 							tower.buffDamage = (tower.buffDamage or 1) + (params.buffDamage or params.damageBonus or 0.15)
+						elseif ability == "haste" then
+							tower.buffRate = (tower.buffRate or 1) + (params.buffRate or 0.20)
 						else
 							tower.buffRange = (tower.buffRange or 1) + (params.buffRange or params.rangeBonus or 0.25)
 						end
@@ -3565,6 +4180,7 @@ local function recomputeAuras()
 	end
 	for _, tower in pairs(CombatService.towers) do
 		tower.range = (tower.baseRange or tower.range) * (tower.buffRange or 1)
+		tower.fireRate = (tower.baseFireRate or tower.fireRate) * (tower.buffRate or 1)
 		if tower.ring then
 			refreshRing(tower, selectedUid[tower.owner] == tower.uid)
 		end
@@ -3853,13 +4469,33 @@ RunService.Heartbeat:Connect(function(dt)
 				CombatService.unregister(uid, false)
 			elseif not tower.isMinion then
 				local stunned = (stunUntil[owner] or 0) > NOW
+				-- A jammer only disables towers inside its own ring. Older callers
+				-- that pass no position keep the whole-board stun.
+				local zones = stunZones[owner]
+				if not stunned and zones then
+					for index = #zones, 1, -1 do
+						local zone = zones[index]
+						if zone.untilAt <= NOW then
+							table.remove(zones, index)
+						elseif Util.distance2D(zone.position, tower.position) <= zone.radius then
+							stunned = true
+						end
+					end
+				end
 				local running = matchRunning(owner)
 				local ability = tower.base.ability
+				-- 2x speed is owned by WaveService. Firing and passive ticks scale
+				-- with the same multiplier the server already uses for enemies.
+				local speed = 1
+				if type(WaveService.speedOf) == "function" then
+					speed = tonumber(WaveService.speedOf(owner)) or 1
+				end
+				local towerStep = step * math.max(1, speed)
 				if not stunned and running then
 					if SUPPORT_ABILITIES[ability] or ability == "auraDamage" then
-						tickPassive(tower, step)
+						tickPassive(tower, towerStep)
 					else
-						tower.cooldown = (tower.cooldown or 0) - step
+						tower.cooldown = (tower.cooldown or 0) - towerStep
 						local interval = 1 / math.max(0.05, tower.fireRate or 1)
 						if tower.cooldown <= 0 then
 							local enemies = playerEnemyCache[owner]
@@ -3878,8 +4514,25 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 -- ---------------------------------------------------------- event wiring ----
-WaveService.onTowersStunned.Event:Connect(function(player, seconds)
-	stunUntil[player] = os.clock() + math.max(0, tonumber(seconds) or 0)
+WaveService.onTowersStunned.Event:Connect(function(player, seconds, position, radius)
+	local duration = math.max(0, tonumber(seconds) or 0)
+	if duration <= 0 then
+		return
+	end
+	if typeof(position) == "Vector3" and tonumber(radius) then
+		local zones = stunZones[player]
+		if not zones then
+			zones = {}
+			stunZones[player] = zones
+		end
+		table.insert(zones, {
+			untilAt = os.clock() + duration,
+			position = position,
+			radius = tonumber(radius),
+		})
+	else
+		stunUntil[player] = os.clock() + duration
+	end
 end)
 
 -- Income towers are paid on wave clear, which keeps the payout in one place and
@@ -3893,6 +4546,32 @@ WaveService.onWaveCleared.Event:Connect(function(player)
 				economyModule.addCoins(player, math.floor((params.incomePerWave or 40) * (tower.level or 1)))
 			end
 		end
+	end
+end)
+
+-- Bounty towers (Toll Booth) are paid for every kill inside their ring. The
+-- kill event carries the enemy position; without one there is nothing to pay.
+WaveService.onEnemyKilled.Event:Connect(function(player, _enemyId, isBoss, position)
+	if not position or typeof(position) ~= "Vector3" then
+		return
+	end
+	local economyModule = economy()
+	if not economyModule then
+		return
+	end
+	local total = 0
+	for _, tower in pairs(CombatService.towers) do
+		if tower.owner == player and not tower.isMinion and tower.base.ability == "bounty" then
+			local params = ageOf(tower)
+			local radius = params.radius or 14
+			if Util.distance2D(tower.position, position) <= radius then
+				local coins = params.coinsPerKill or 3
+				total = total + coins * (isBoss and 5 or 1)
+			end
+		end
+	end
+	if total > 0 then
+		economyModule.addCoins(player, total)
 	end
 end)
 
@@ -4962,6 +5641,67 @@ local function buildLandmarks(folder, map, waypoints, mats)
 	return crystal
 end
 
+-- The map rule is part of the board: a small sign beside the base crystal
+-- shows the modifier the server applies on this map. One part and two labels,
+-- no light, so the phone budget does not move.
+local function buildModifierSign(folder, map, waypoints, mats)
+	local base = waypoints[#waypoints]
+	local modifier = map.modifier or Maps.NO_MODIFIER
+	local sign = makePart(folder, {
+		Name = "MapModifier",
+		Size = Vector3.new(12, 0.4, 12),
+		CFrame = CFrame.new(base + Vector3.new(13, 0.5, 13)),
+		Color = map.theme.pillar,
+		Material = mats.pad,
+		Reflectance = 0.05,
+	})
+	-- Decoration only: never absorb a placement tap meant for a build pad.
+	sign.CanQuery = false
+	sign:SetAttribute("ModifierId", modifier.id)
+
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "ModifierLabel"
+	surface.Face = Enum.NormalId.Top
+	surface.PixelsPerStud = 40
+	surface.LightInfluence = 0
+	surface.MaxDistance = 420
+	surface.Parent = sign
+
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.Size = UDim2.fromScale(1, 1)
+	plate.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+	plate.BackgroundTransparency = 0.15
+	plate.BorderSizePixel = 0
+	plate.Parent = surface
+
+	local name = Instance.new("TextLabel")
+	name.Name = "Name"
+	name.Size = UDim2.new(1, -12, 0.55, 0)
+	name.Position = UDim2.fromOffset(6, 4)
+	name.BackgroundTransparency = 1
+	name.Font = Enum.Font.Arcade
+	name.TextScaled = true
+	name.TextWrapped = true
+	name.TextColor3 = map.theme.accent
+	name.Text = string.upper(modifier.name or "MODIFIER")
+	name.Parent = plate
+
+	local short = Instance.new("TextLabel")
+	short.Name = "Rule"
+	short.Size = UDim2.new(1, -12, 0.4, 0)
+	short.Position = UDim2.new(0, 6, 0.55, 0)
+	short.BackgroundTransparency = 1
+	short.Font = Enum.Font.Arcade
+	short.TextScaled = true
+	short.TextWrapped = true
+	short.TextColor3 = Color3.fromRGB(210, 220, 240)
+	short.Text = tostring(modifier.short or "")
+	short.Parent = plate
+
+	return sign
+end
+
 -- Lamps along the path: one every eighth cell, set to the side of the
 -- walking line so nothing stands in the enemy lane. Hard cap of 12 lamps and
 -- 12 PointLights per map keeps the phone scene cheap.
@@ -5208,6 +5948,7 @@ function MapService.buildFor(player, mapId)
 	end
 
 	local crystal = buildLandmarks(folder, map, waypoints, mats)
+	buildModifierSign(folder, map, waypoints, mats)
 	if crystal then
 		-- A BasePart marker the client camera can look at.
 		crystal:SetAttribute("MapOwner", player.UserId)
@@ -5712,6 +6453,24 @@ local function buildTowerModel(record)
 		part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accent, Enum.Material.Neon, Enum.PartType.Ball)
 		part("FinL", Vector3.new(0.6, 1, 2), Vector3.new(-2.2, 3.2, 0), accent, Enum.Material.Neon)
 		part("FinR", Vector3.new(0.6, 1, 2), Vector3.new(2.2, 3.2, 0), accent, Enum.Material.Neon)
+	elseif shape == "dome" then
+		-- Glacier Field: a stepped ice dome with a crystal core.
+		part("Body", Vector3.new(4.4, 2.2, 4.4), Vector3.new(0, 2.0, 0), baseColor)
+		part("Dome1", Vector3.new(4.0, 1.0, 4.0), Vector3.new(0, 3.4, 0), baseColor, metalMaterial)
+		part("Dome2", Vector3.new(3.0, 1.0, 3.0), Vector3.new(0, 4.3, 0), baseColor:Lerp(accent, 0.25), metalMaterial)
+		part("Dome3", Vector3.new(2.0, 1.0, 2.0), Vector3.new(0, 5.2, 0), baseColor:Lerp(accent, 0.45), metalMaterial)
+		part("Crystal", Vector3.new(1.2, 1.8, 1.2), Vector3.new(0, 6.2, 0), accent, Enum.Material.Neon)
+		part("ProngL", Vector3.new(0.5, 1.6, 0.5), Vector3.new(-2.2, 3.1, 0), accent, Enum.Material.Neon)
+		part("ProngR", Vector3.new(0.5, 1.6, 0.5), Vector3.new(2.2, 3.1, 0), accent, Enum.Material.Neon)
+	elseif shape == "wide" then
+		-- Mortar Pit: a low tracked chassis with one raised barrel.
+		part("Body", Vector3.new(6.0, 1.6, 4.4), Vector3.new(0, 1.7, 0), baseColor)
+		part("TrackL", Vector3.new(1.0, 1.2, 4.6), Vector3.new(-2.6, 0.8, 0), darkTrim, metalMaterial)
+		part("TrackR", Vector3.new(1.0, 1.2, 4.6), Vector3.new(2.6, 0.8, 0), darkTrim, metalMaterial)
+		part("Head", Vector3.new(2.4, 1.2, 2.4), Vector3.new(0, 3.0, 0), baseColor, metalMaterial)
+		part("Barrel", Vector3.new(0.9, 0.9, 4.0), Vector3.new(0, 3.4, -2.4), darkTrim, metalMaterial, Enum.PartType.Block, CFrame.Angles(math.rad(-20), 0, 0))
+		part("Crown", Vector3.new(1.6, 0.6, 1.6), Vector3.new(0, 3.9, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.4, 0.4, 0.3), Vector3.new(0, 3.0, -1.35), accent, Enum.Material.Neon)
 	else -- cube
 		part("Body", Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
 		part("Head", Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, metalMaterial)
@@ -6478,6 +7237,8 @@ local function buildState(player)
 		loadoutSlots = loadoutSlots(player),
 		pity = profile.pity,
 		bestWave = profile.bestWave,
+		mapBests = profile.mapBests or {},
+		endlessBests = profile.endlessBests or {},
 		totalRolls = profile.totalRolls,
 		totalKills = profile.totalKills,
 		luckMult = luckSeconds > 0 and (profile.luckMult or 1) or 1,
@@ -6521,6 +7282,12 @@ local function buildState(player)
 			endless = matchState.endless,
 			waveReward = matchState.waveReward,
 			nextWave = matchState.nextWave,
+			-- In-match controls. WaveService owns these; copy them only when
+			-- they exist so an older match record cannot invent a value.
+			speed = matchState.speed,
+			autoNext = matchState.autoNext,
+			preview = matchState.preview,
+			modifier = matchState.modifier,
 			towers = towersFor(player),
 		}
 	else
@@ -6733,6 +7500,39 @@ function RemoteService.init()
 	-- ---------------------------------------------------------------- match --
 	handler(Config.Remotes.StartWave, "StartWave", function(player)
 		startMatch(player)
+	end)
+
+	handler(Config.Remotes.SetSpeed, "SetSpeed", function(player, speed)
+		local value = tonumber(speed)
+		if not value then
+			return
+		end
+		local allowed = false
+		for _, option in ipairs(Config.Gameplay.SpeedOptions or { 1, 2 }) do
+			if value == option then
+				allowed = true
+				break
+			end
+		end
+		if not allowed or type(WaveService.setSpeed) ~= "function" then
+			return
+		end
+		local ok, message = WaveService.setSpeed(player, value)
+		if not ok then
+			notify(player, message or "Speed not changed.", "bad")
+		end
+		schedule(player, 0.15)
+	end)
+
+	handler(Config.Remotes.AutoNext, "AutoNext", function(player, enabled)
+		if type(enabled) ~= "boolean" or type(WaveService.setAutoNext) ~= "function" then
+			return
+		end
+		local ok, message = WaveService.setAutoNext(player, enabled)
+		if not ok then
+			notify(player, message or "Auto-start not changed.", "bad")
+		end
+		schedule(player, 0.15)
 	end)
 
 	handler(Config.Remotes.SetMap, "SetMap", function(player, mapId)
@@ -7257,8 +8057,34 @@ local function resolve(path)
 	return node
 end
 
+-- One line the owner can read in the log to confirm what the server loaded.
+-- Counts come from the data tables, never from a hard-coded number.
+function SelfCheck.content()
+	local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	local function count(name)
+		if not package then
+			return 0
+		end
+		local module = package:FindFirstChild(name)
+		if not module then
+			return 0
+		end
+		local ok, data = pcall(require, module)
+		if not ok or type(data) ~= "table" or type(data.list) ~= "table" then
+			return 0
+		end
+		return #data.list
+	end
+	local towers = count("Towers")
+	local enemies = count("Enemies")
+	local maps = count("Maps")
+	print(string.format("[PRTD Content] towers=%d enemyTypes=%d maps=%d", towers, enemies, maps))
+	return towers, enemies, maps
+end
+
 function SelfCheck.run()
 	local missing = {}
+	SelfCheck.content()
 	local checked = 0
 
 	local function expect(path, className)
@@ -7471,6 +8297,7 @@ print(string.format(
 ))
 
 -- Startup path check. One PASS line, or a list of the paths that are missing.
+-- SelfCheck.run prints the content counts line before it.
 -- Run it again from the command bar with
 --   require(game.ServerScriptService.PixelRollersTD.SelfCheck).run()
 SelfCheck.start()
@@ -7527,6 +8354,7 @@ local Config = require(ReplicatedStorage.PixelRollersTD.Config)
 local Util = require(ReplicatedStorage.PixelRollersTD.Util)
 local Enemies = require(ReplicatedStorage.PixelRollersTD.Enemies)
 local Waves = require(ReplicatedStorage.PixelRollersTD.Waves)
+local Maps = require(ReplicatedStorage.PixelRollersTD.Maps)
 local PoolService = require(script.Parent.PoolService)
 
 local WaveService = {}
@@ -7669,8 +8497,21 @@ local function enemyClass(def)
 	if def.isBoss == true or def.boss == true or string.match(id, "^boss") then
 		return "boss"
 	end
+	-- Content-pack classes first: each one needs its own silhouette.
+	if def.ability == "split" then
+		return "splitter"
+	end
+	if def.ability == "jam" then
+		return "jammer"
+	end
+	if def.ability == "regen" then
+		return "leech"
+	end
 	if def.flying == true then
-		return "flyer"
+		return (size.X <= 1.4) and "wisp" or "flyer"
+	end
+	if (def.armor or 0) >= 10 then
+		return "juggernaut"
 	end
 	if def.ability == "heal" then
 		return "mender"
@@ -7697,7 +8538,7 @@ local function buildEnemyModel(def)
 	local size = def.size or Vector3.new(1.6, 1.6, 1.6)
 	local baseColor = (def.colors and def.colors.base) or Color3.fromRGB(220, 80, 80)
 	local accent = (def.colors and def.colors.accent) or Color3.fromRGB(255, 240, 200)
-	local heavy = class == "heavy" or class == "boss"
+	local heavy = class == "heavy" or class == "boss" or class == "juggernaut"
 	local bodyMaterial = heavy and Enum.Material.Metal or Enum.Material.Slate
 
 	local function part(name, partSize, offset, color, material, transparency)
@@ -7736,10 +8577,38 @@ local function buildEnemyModel(def)
 		Enum.Material.Neon
 	)
 
-	if class == "heavy" or class == "boss" then
+	if class == "heavy" or class == "boss" or class == "juggernaut" then
 		local shoulderSize = Vector3.new(size.X * 0.30, size.Y * 0.34, size.Z * 0.86)
 		part("ShoulderL", shoulderSize, Vector3.new(-size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
 		part("ShoulderR", shoulderSize, Vector3.new(size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
+	end
+
+	if class == "juggernaut" then
+		-- A full front slab, so it reads as the armoured wall it is.
+		part(
+			"Plate",
+			Vector3.new(size.X * 0.92, size.Y * 0.6, 0.3),
+			Vector3.new(0, 0, -size.Z * 0.5 - 0.12),
+			baseColor:Lerp(Color3.new(1, 1, 1), 0.18),
+			Enum.Material.Metal
+		)
+	elseif class == "splitter" then
+		-- Two pods that look ready to pop off.
+		local podSize = Vector3.new(size.X * 0.32, size.X * 0.32, size.X * 0.32)
+		part("PodL", podSize, Vector3.new(-size.X * 0.58, 0, 0), accent, Enum.Material.Neon, 0.15)
+		part("PodR", podSize, Vector3.new(size.X * 0.58, 0, 0), accent, Enum.Material.Neon, 0.15)
+	elseif class == "jammer" then
+		-- A tall antenna that bends light: the jamming silhouette.
+		part("Antenna", Vector3.new(0.2, size.Y * 0.8, 0.2), Vector3.new(0, size.Y * 0.85, 0), accent, Enum.Material.Neon)
+	elseif class == "leech" then
+		-- A round belly sac, glowing with stolen health.
+		local sac = part("Sac", Vector3.new(size.X * 0.7, size.X * 0.5, size.Z * 0.7), Vector3.new(0, -size.Y * 0.32, 0), accent, Enum.Material.Glass, 0.3)
+		sac.Shape = Enum.PartType.Ball
+	elseif class == "wisp" then
+		-- Tiny glass fins instead of full wings.
+		local finSize = Vector3.new(size.X * 0.5, 0.12, size.Z * 0.4)
+		part("FinL", finSize, Vector3.new(-size.X * 0.7, 0.15, 0), accent, Enum.Material.Glass, 0.4)
+		part("FinR", finSize, Vector3.new(size.X * 0.7, 0.15, 0), accent, Enum.Material.Glass, 0.4)
 	end
 
 	if class == "boss" then
@@ -8009,6 +8878,8 @@ local function spawnEnemy(match, enemyId, opts)
 	local speedScale = opts.speedScale or 1
 	local armorBonus = opts.armorBonus or 0
 	local maxHealth = math.max(1, (def.hp or 20) * hpScale)
+	-- Map modifier: Neon overclocks enemy speed. Read once per spawn.
+	local enemySpeed = tonumber(match.modifier and match.modifier.enemySpeed) or 1
 	local enemy = {
 		uid = uidCounter,
 		enemyId = def.id,
@@ -8017,8 +8888,8 @@ local function spawnEnemy(match, enemyId, opts)
 		match = match,
 		health = maxHealth,
 		maxHealth = maxHealth,
-		baseSpeed = math.max(1, (def.speed or 4) * speedScale),
-		speed = math.max(1, (def.speed or 4) * speedScale),
+		baseSpeed = math.max(1, (def.speed or 4) * speedScale * enemySpeed),
+		speed = math.max(1, (def.speed or 4) * speedScale * enemySpeed),
 		armor = (def.armor or 0) + armorBonus,
 		shield = def.shield or 0,
 		maxShield = def.shield or 0,
@@ -8045,6 +8916,16 @@ local function spawnEnemy(match, enemyId, opts)
 		burstActive = false,
 		lastHealthRatio = 1,
 	}
+
+	-- Map modifier: the Volcano caldera sets every enemy alight on spawn.
+	local burn = match.modifier and match.modifier.burn
+	if type(burn) == "table" and (tonumber(burn.dps) or 0) > 0 then
+		enemy.effects.burn = {
+			dps = tonumber(burn.dps),
+			expiresAt = os.clock() + (tonumber(burn.duration) or 3),
+			source = nil,
+		}
+	end
 
 	local body = model:FindFirstChild("Body")
 	local head = model:FindFirstChild("Head")
@@ -8106,7 +8987,8 @@ local function grantKillRewards(enemy)
 			profileModule.markDirty(player)
 		end
 	end
-	WaveService.onEnemyKilled:Fire(player, enemy.enemyId, enemy.isBoss)
+	-- Position is the fourth argument: bounty towers pay for kills in range.
+	WaveService.onEnemyKilled:Fire(player, enemy.enemyId, enemy.isBoss, enemy.position)
 end
 
 -- ---------------------------------------------------------------- damage ----
@@ -8171,6 +9053,19 @@ function WaveService.hurt(enemy, amount, source, opts)
 	if enemy.health <= 0 then
 		enemy.health = 0
 		enemy.alive = false
+		-- Splitters break into smaller enemies at the same point on the path.
+		if enemy.def.ability == "split" and not enemy.isBoss and enemy.match then
+			local childId = enemy.def.splitId or "swarm"
+			local childCount = math.max(1, math.floor(tonumber(enemy.def.splitCount) or 2))
+			local waveScale = math.max(1, (Waves.hpMultiplier(enemy.match.wave) or 1) * 0.5)
+			for _ = 1, childCount do
+				spawnEnemy(enemy.match, childId, {
+					hpScale = waveScale,
+					speedScale = 1,
+					distance = enemy.distance,
+				})
+			end
+		end
 		-- One small event per kill: the client turns it into flying pieces.
 		if enemy.owner then
 			local colors = enemy.def and enemy.def.colors or {}
@@ -8300,6 +9195,11 @@ local function buildSpawnQueue(waveData)
 	return queue
 end
 
+-- Candy Rush pays more coins per wave. Applied on the server only.
+local function waveCoinMultiplier(match)
+	return tonumber(match.modifier and match.modifier.waveCoins) or 1
+end
+
 local function beginWave(match, waveNumber)
 	local waveData = Waves.Build(waveNumber)
 	match.wave = waveNumber
@@ -8310,7 +9210,9 @@ local function beginWave(match, waveNumber)
 	match.phase = "spawning"
 	match.timer = 0
 	match.bossActive = waveData.boss == true
-	match.waveReward = math.floor(rewardForWave(match, waveNumber, waveData) * coinMultiplier(match.player))
+	match.waveReward = math.floor(
+		rewardForWave(match, waveNumber, waveData) * coinMultiplier(match.player) * waveCoinMultiplier(match)
+	)
 	match.startedAt = os.clock()
 	match.waveClock = 0
 
@@ -8332,7 +9234,8 @@ end
 
 local function completeWave(match)
 	local waveNumber = match.wave
-	local reward = match.waveReward or rewardForWave(match, waveNumber, match.waveData)
+	local reward = match.waveReward
+		or math.floor(rewardForWave(match, waveNumber, match.waveData) * waveCoinMultiplier(match))
 	local economyModule = economy()
 	if economyModule then
 		if reward > 0 then
@@ -8341,12 +9244,33 @@ local function completeWave(match)
 		economyModule.addXP(match.player, Config.Economy.XPPerWave)
 	end
 
+	-- Personal bests: one global best, one per map and one endless best per map.
 	local profileModule = data()
 	if profileModule then
 		local profile = profileModule.get(match.player)
-		if profile and waveNumber > (profile.bestWave or 0) then
-			profile.bestWave = waveNumber
-			profileModule.markDirty(match.player)
+		if profile then
+			local changed = false
+			if waveNumber > (profile.bestWave or 0) then
+				profile.bestWave = waveNumber
+				changed = true
+			end
+			local mapId = match.mapId or "neon"
+			if match.endless then
+				profile.endlessBests = type(profile.endlessBests) == "table" and profile.endlessBests or {}
+				if waveNumber > (tonumber(profile.endlessBests[mapId]) or 0) then
+					profile.endlessBests[mapId] = waveNumber
+					changed = true
+				end
+			else
+				profile.mapBests = type(profile.mapBests) == "table" and profile.mapBests or {}
+				if waveNumber > (tonumber(profile.mapBests[mapId]) or 0) then
+					profile.mapBests[mapId] = waveNumber
+					changed = true
+				end
+			end
+			if changed then
+				profileModule.markDirty(match.player)
+			end
 		end
 	end
 
@@ -8372,7 +9296,9 @@ local function completeWave(match)
 	end
 
 	match.phase = "intermission"
-	match.timer = Config.Gameplay.IntermissionSeconds
+	-- Auto-start means the next countdown is short, not that the player skipped
+	-- the ability to build: they can still press START to go at once.
+	match.timer = match.autoNext and Config.Gameplay.AutoNextDelay or Config.Gameplay.IntermissionSeconds
 	match.bossActive = false
 end
 
@@ -8432,6 +9358,43 @@ local function updateBoss(match, enemy, dt)
 				other.health = math.min(other.maxHealth, other.health + perSecond * dt)
 				if other.healthFill then
 					other.healthFill.Size = UDim2.fromScale(Util.clamp(other.health / other.maxHealth, 0, 1), 1)
+				end
+			end
+		end
+	end
+end
+
+-- --------------------------------------------------- enemy abilities ----
+-- Jam and regen are not boss-only: a normal Warden or Leech runs them too.
+local function updateAbility(enemy, dt)
+	local def = enemy.def
+	local ability = def.ability
+	if ability == "jam" then
+		enemy.jamTimer = (enemy.jamTimer or 0) + dt
+		local interval = tonumber(def.jamInterval) or 7
+		if enemy.jamTimer >= interval then
+			enemy.jamTimer = 0
+			local seconds = tonumber(def.jamTime) or 2
+			local radius = tonumber(def.jamRadius) or 20
+			WaveService.onTowersStunned:Fire(enemy.owner, seconds, enemy.position, radius)
+			notify(enemy.owner, "A Warden jammed your towers!", "bad")
+		end
+	elseif ability == "regen" then
+		enemy.regenTimer = (enemy.regenTimer or 0) + dt
+		if enemy.regenTimer >= 1 then
+			enemy.regenTimer = 0
+			local amount = math.max(1, tonumber(def.heal) or 8)
+			enemy.health = math.min(enemy.maxHealth, enemy.health + amount)
+			if enemy.healthFill then
+				enemy.healthFill.Size = UDim2.fromScale(Util.clamp(enemy.health / enemy.maxHealth, 0, 1), 1)
+			end
+			local radius = 16
+			for _, other in ipairs(enemy.match.enemyList) do
+				if other ~= enemy and other.alive and Util.distance2D(other.position, enemy.position) <= radius then
+					other.health = math.min(other.maxHealth, other.health + amount)
+					if other.healthFill then
+						other.healthFill.Size = UDim2.fromScale(Util.clamp(other.health / other.maxHealth, 0, 1), 1)
+					end
 				end
 			end
 		end
@@ -8545,6 +9508,8 @@ local function updateEnemy(enemy, dt, now)
 		end
 	end
 
+	updateAbility(enemy, dt)
+
 	if enemy.isBoss then
 		updateBoss(enemy.match, enemy, dt)
 	end
@@ -8562,13 +9527,15 @@ RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 
 	for _, match in pairs(matches) do
-		updateMatch(match, step)
+		updateMatch(match, step * (match.speed or 1))
 	end
 
 	for index = #WaveService.enemies, 1, -1 do
 		local enemy = WaveService.enemies[index]
 		if enemy.alive then
-			updateEnemy(enemy, step, now)
+			-- 2x speed scales movement and ability ticks for that player only.
+			local match = enemy.match
+			updateEnemy(enemy, step * (match and match.speed or 1), now)
 		end
 	end
 
@@ -8606,9 +9573,15 @@ function WaveService.start(player, mapInstance)
 
 	local existing = matches[player]
 	if existing then
-		if existing.phase == "intermission" then
+		if existing.phase == "intermission" or existing.phase == "countdown" then
 			-- "Start now" during the build phase: skip the wait.
 			existing.timer = 0
+			return true
+		end
+		if existing.phase == "spawning" then
+			-- Mid-wave: queue the next wave the moment this one clears.
+			existing.autoNext = true
+			notify(player, "Next wave starts automatically.", "info")
 			return true
 		end
 		if existing.phase ~= "ended" then
@@ -8620,6 +9593,12 @@ function WaveService.start(player, mapInstance)
 	local segments, total = buildSegments(waypoints)
 	if total <= 0 then
 		return false, "bad path"
+	end
+
+	-- Map modifier: cached on the match, never read from the client.
+	local okModifier, modifier = pcall(Maps.modifierOf, mapInstance.mapId)
+	if not okModifier or type(modifier) ~= "table" then
+		modifier = Maps.NO_MODIFIER
 	end
 
 	local match = {
@@ -8641,6 +9620,9 @@ function WaveService.start(player, mapInstance)
 		bossActive = false,
 		endless = false,
 		waveReward = 0,
+		speed = 1,
+		autoNext = false,
+		modifier = modifier,
 	}
 	matches[player] = match
 	waveEvent(player, {
@@ -8669,6 +9651,18 @@ function WaveService.stateOf(player)
 	if not match then
 		return nil
 	end
+	-- The preview is always for the next wave the player will face.
+	local nextWave
+	if match.phase == "ended" then
+		nextWave = match.wave
+	else
+		nextWave = math.max(1, match.wave + 1)
+	end
+	local okPreview, preview = pcall(Waves.preview, nextWave)
+	if not okPreview or type(preview) ~= "table" then
+		preview = {}
+	end
+	local modifier = match.modifier or Maps.NO_MODIFIER
 	return {
 		mapId = match.mapId,
 		wave = match.wave,
@@ -8683,8 +9677,48 @@ function WaveService.stateOf(player)
 		bossActive = match.bossActive,
 		endless = match.endless,
 		waveReward = match.waveReward,
-		nextWave = match.phase == "intermission" and (match.wave + 1) or match.wave,
+		nextWave = nextWave,
+		speed = match.speed or 1,
+		autoNext = match.autoNext == true,
+		preview = preview,
+		modifier = { id = modifier.id, name = modifier.name, short = modifier.short },
 	}
+end
+
+-- 2x button. Server-owned: the client only asks, the match decides.
+function WaveService.setSpeed(player, speed)
+	local match = matches[player]
+	if not match then
+		return false, "No match running."
+	end
+	local wanted = tonumber(speed)
+	local allowed = false
+	for _, value in ipairs(Config.Gameplay.SpeedOptions or { 1, 2 }) do
+		if wanted == value then
+			allowed = true
+			break
+		end
+	end
+	if not allowed then
+		return false, "Bad speed."
+	end
+	match.speed = wanted
+	return true, string.format("Speed %dx", wanted)
+end
+
+function WaveService.speedOf(player)
+	local match = matches[player]
+	return match and (match.speed or 1) or 1
+end
+
+-- Auto-start toggle: short intermission after every clear while it is on.
+function WaveService.setAutoNext(player, enabled)
+	local match = matches[player]
+	if not match then
+		return false, "No match running."
+	end
+	match.autoNext = enabled == true
+	return true, match.autoNext and "Auto-start on." or "Auto-start off."
 end
 
 function WaveService.enemiesFor(player)
@@ -10981,6 +12015,19 @@ local cardButtons = {}
 local cardKey = ""
 local started = false
 
+-- In-match additions. They live in empty space (bottom left) and in the slot
+-- the teaching hint uses, so the fixed phone layout never moves.
+local speedButton
+local previewBar
+local previewText
+local hasLoadout = false
+local endScreen
+local endPanel
+local endTitle
+local endWave
+local endBest
+local endNote
+
 Hud.defaultButton = nil
 
 -- ------------------------------------------------------------------- motion --
@@ -11268,6 +12315,29 @@ local function applyLayout()
 		end
 	end
 
+	-- 2x speed: bottom left, same padding as START, never under it. At 392 px
+	-- it ends at ~137 px and START begins at ~153 px.
+	if speedButton then
+		speedButton.Size = UDim2.new(0.34, -8, 0, 64)
+		speedButton.Position = UDim2.new(0, 12, 1, -pad)
+		speedButton.AnchorPoint = Vector2.new(0, 1)
+	end
+
+	-- Wave preview: the hint slot, 8 px above the cards. Only one of the two
+	-- bars is ever visible, so they cannot overlap.
+	if previewBar then
+		previewBar.Size = UDim2.new(1, -24, 0, 40)
+		previewBar.Position = UDim2.new(0, 12, 1, -(cardsLift + 84 + 8))
+		previewBar.AnchorPoint = Vector2.new(0, 1)
+	end
+
+	if endPanel then
+		local scale = endPanel:FindFirstChild("EndScale")
+		if scale then
+			scale.Scale = math.clamp((target.Y - 40) / 380, 0.6, 1)
+		end
+	end
+
 	for label in pairs(chipWords) do
 		label.Text = chipText(label)
 	end
@@ -11303,6 +12373,7 @@ local function buildCards(state)
 			break
 		end
 	end
+	hasLoadout = hasAny
 
 	for index = 1, 5 do
 		local towerId = list[index]
@@ -11369,6 +12440,89 @@ local function buildCards(state)
 end
 
 -- ------------------------------------------------------------------ refresh --
+-- "NEXT 4 Runner · 2 Tank" from the server preview. Never longer than the
+-- bar: long waves are cut at three groups plus a +N tail.
+local function previewLine(preview)
+	local parts = {}
+	for index = 1, math.min(#preview, 3) do
+		local entry = preview[index]
+		if type(entry) == "table" then
+			local name = tostring(entry.name or entry.id or "ENEMY")
+			local count = math.floor(tonumber(entry.count) or 1)
+			parts[#parts + 1] = string.format("%d %s", count, name)
+		end
+	end
+	local extra = #preview - 3
+	if extra > 0 then
+		parts[#parts + 1] = string.format("+%d", extra)
+	end
+	if #parts == 0 then
+		return "NEXT WAVE"
+	end
+	return "NEXT  " .. table.concat(parts, "  ·  ")
+end
+
+local function refreshSpeed(match)
+	if not speedButton then
+		return
+	end
+	local speed = tonumber(match and match.speed) or 1
+	if not match then
+		speedButton.Visible = false
+		return
+	end
+	speedButton.Visible = true
+	speedButton.Text = string.format("SPEED %dx", speed)
+	speedButton.TextColor3 = speed >= 2 and Kit.colors.gold or Kit.colors.text
+end
+
+local function refreshPreview(match)
+	if not previewBar then
+		return
+	end
+	local preview = match and match.preview
+	local show = hasLoadout and match ~= nil and match.phase ~= "ended"
+		show = show and type(preview) == "table" and #preview > 0
+	previewBar.Visible = show == true
+	if show and previewText then
+		previewText.Text = previewLine(preview)
+	end
+end
+
+local function refreshEndScreen(state, match)
+	if not endScreen then
+		return
+	end
+	local ended = match ~= nil and match.phase == "ended"
+	endScreen.Visible = ended
+	if not ended then
+		return
+	end
+
+	local wave = math.floor(tonumber(match.wave) or 0)
+	local hp = math.floor(tonumber(match.baseHp) or 0)
+	local won = hp > 0
+	if endTitle then
+		endTitle.Text = won and "VICTORY" or "BASE DOWN"
+		endTitle.TextColor3 = won and Kit.colors.gold or Kit.colors.red
+	end
+	if endWave then
+		endWave.Text = string.format("REACHED WAVE %d", wave)
+	end
+	if endBest then
+		local best = math.floor(tonumber(match.endlessBest) or tonumber(state.bestWave) or 0)
+		endBest.Text = string.format("BEST WAVE %d", best)
+	end
+	if endNote then
+		local modifier = type(match.modifier) == "table" and tostring(match.modifier.name or "") or ""
+		if match.endless then
+			endNote.Text = modifier ~= "" and ("ENDLESS  ·  " .. modifier) or "ENDLESS RUN"
+		else
+			endNote.Text = modifier
+		end
+	end
+end
+
 local function refresh(state)
 	state = state or State.get() or {}
 	showChip(coinText, Util.formatNumber(state.coins or 0))
@@ -11383,9 +12537,17 @@ local function refresh(state)
 		end
 		showChip(heartText, tostring(math.max(0, match.baseHp or 0)))
 		heartText.TextColor3 = (match.baseHp or 0) <= 4 and Kit.colors.red or Kit.colors.white
-		if match.running then
-			startButton.Text = string.format("WAVE %d", match.wave or 0)
-			startButton.BackgroundTransparency = 0.45
+
+		local ended = match.phase == "ended"
+		if ended then
+			-- The end screen owns the screen from here; START becomes a retry.
+			startButton.Text = "NEW RUN"
+			startButton.BackgroundTransparency = 0
+		elseif match.running and not match.intermission then
+			-- A wave is walking: the button arms the next wave instead of
+			-- doing nothing. The server starts it the moment this one clears.
+			startButton.Text = match.autoNext and "AUTO NEXT ON" or "AUTO NEXT"
+			startButton.BackgroundTransparency = match.autoNext and 0 or 0.45
 		else
 			startButton.Text = "START WAVE"
 			startButton.BackgroundTransparency = 0
@@ -11398,7 +12560,12 @@ local function refresh(state)
 		startButton.BackgroundTransparency = 0
 	end
 
+	-- Cards first: they decide whether the teaching hint or the wave preview
+	-- owns the strip above them.
 	buildCards(state)
+	refreshSpeed(match)
+	refreshPreview(match)
+	refreshEndScreen(state, match)
 
 	-- Motion, from the previous snapshot. A first snapshot sets the counters and
 	-- pops nothing.
@@ -11542,10 +12709,185 @@ local function build()
 		anchor = Vector2.new(0, 1),
 		onClick = function()
 			local state = State.get() or {}
-			if state.match and state.match.running then
+			local match = state.match
+			if match and match.running and not match.intermission and match.phase ~= "ended" then
+				-- Mid-wave: arm the next wave.
+				Net.fire(Config.Remotes.AutoNext, true)
+				pulse(startButton)
 				return
 			end
 			Net.fire(Config.Remotes.StartWave)
+		end,
+	})
+	end)
+
+	-- 2x speed toggle, bottom left. The server owns the value; this only asks.
+	step("speed button", function()
+	speedButton = Kit.button(root, {
+		Name = "Speed",
+		text = "SPEED 1x",
+		textSize = Kit.TEXT,
+		kind = "dark",
+		radius = 14,
+		size = UDim2.new(0.34, -8, 0, 64),
+		position = UDim2.new(0, 12, 1, -20),
+		anchor = Vector2.new(0, 1),
+		onClick = function()
+			local state = State.get() or {}
+			local match = state.match
+			if not match then
+				return
+			end
+			local current = tonumber(match.speed) or 1
+			local nextSpeed = current >= 2 and 1 or 2
+			Net.fire(Config.Remotes.SetSpeed, nextSpeed)
+			pulse(speedButton)
+		end,
+	})
+	speedButton.Visible = false
+	end)
+
+	-- Wave preview strip in the hint slot. Read only, never a button.
+	step("wave preview", function()
+	previewBar = Kit.make("Frame", {
+		Name = "WavePreview",
+		Size = UDim2.new(1, -24, 0, 40),
+		Position = UDim2.new(0, 12, 1, -200),
+		AnchorPoint = Vector2.new(0, 1),
+		BackgroundColor3 = Kit.colors.ink,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 12,
+	})
+	Kit.corner(previewBar, 12)
+	Kit.stroke(previewBar, Kit.colors.stroke, 1.5)
+	previewBar.Parent = root
+	previewText = Kit.text(previewBar, {
+		Name = "Text",
+		text = "",
+		textSize = Kit.TEXT,
+		color = Kit.colors.muted,
+		size = UDim2.new(1, -16, 1, 0),
+		position = UDim2.fromOffset(8, 0),
+		verticalAlign = Enum.TextYAlignment.Center,
+	})
+	end)
+
+	-- End screen overlay. It is a child of the ScreenGui, not of the HUD root,
+	-- so it never changes a HUD rect. It only appears when the server reports
+	-- phase "ended" (the base fell).
+	step("end screen", function()
+	endScreen = Kit.make("Frame", {
+		-- LayoutCheck skips a full-screen element named Backdrop, exactly like a
+		-- sheet: this overlay is modal and must never be read as a HUD overlap.
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Kit.colors.ink,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 60,
+	})
+	endScreen.Parent = gui
+
+	local backdrop = Kit.make("TextButton", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		Selectable = false,
+		ZIndex = 61,
+	})
+	backdrop.Parent = endScreen
+
+	endPanel = Kit.panel(endScreen, {
+		Name = "EndPanel",
+		size = UDim2.new(1, -48, 0, 380),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchor = Vector2.new(0.5, 0.5),
+		color = Kit.colors.panel,
+		strokeColor = Kit.colors.goldDark,
+		strokeThickness = 2,
+		z = 62,
+	})
+	-- A short screen (a landscape phone) shrinks the panel instead of letting
+	-- the RETRY button fall off the bottom.
+	local endScale = Kit.make("UIScale", { Name = "EndScale", Scale = 1 })
+	endScale.Parent = endPanel
+
+	endTitle = Kit.text(endPanel, {
+		Name = "Title",
+		text = "BASE DOWN",
+		textSize = Kit.TEXT_HUGE,
+		color = Kit.colors.red,
+		size = UDim2.new(1, -24, 0, 44),
+		position = UDim2.fromOffset(12, 18),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	endWave = Kit.text(endPanel, {
+		Name = "Wave",
+		text = "REACHED WAVE 0",
+		textSize = Kit.TEXT_BIG,
+		color = Kit.colors.white,
+		size = UDim2.new(1, -24, 0, 28),
+		position = UDim2.fromOffset(12, 68),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	endBest = Kit.text(endPanel, {
+		Name = "Best",
+		text = "BEST WAVE 0",
+		textSize = Kit.TEXT,
+		color = Kit.colors.gold,
+		size = UDim2.new(1, -24, 0, 28),
+		position = UDim2.fromOffset(12, 100),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	endNote = Kit.text(endPanel, {
+		Name = "Note",
+		text = "",
+		textSize = Kit.TEXT,
+		color = Kit.colors.muted,
+		size = UDim2.new(1, -24, 0, 24),
+		position = UDim2.fromOffset(12, 132),
+		align = Enum.TextXAlignment.Center,
+		z = 63,
+	})
+	Kit.action(endPanel, {
+		Name = "Retry",
+		text = "RETRY",
+		textSize = Kit.TEXT_BIG,
+		size = UDim2.new(1, -32, 0, 64),
+		position = UDim2.fromOffset(16, 172),
+		z = 63,
+		onClick = function()
+			Net.fire(Config.Remotes.StartWave)
+			if endScreen then
+				endScreen.Visible = false
+			end
+		end,
+	})
+
+	Kit.button(endPanel, {
+		Name = "Maps",
+		text = "CHANGE MAP",
+		textSize = Kit.TEXT,
+		kind = "dark",
+		size = UDim2.new(1, -32, 0, 64),
+		position = UDim2.fromOffset(16, 248),
+		z = 63,
+		onClick = function()
+			local maps = openModule("MapSheet")
+			if maps and type(maps.open) == "function" then
+				local ok, err = pcall(maps.open)
+				if not ok then
+					warn("[PixelRollersTD] maps failed: " .. tostring(err))
+				end
+			end
 		end,
 	})
 	end)
@@ -13128,7 +14470,9 @@ return Loadout
 	base before any wave can start, then closes the sheet.
 
 	Each card is a hand-drawn pixel picture (no uploaded images), the map name in
-	gold, one line about the map, and a full-width gold PLAY button.
+	gold, one line about the map, the map modifier (the rule that applies on the
+	server for that map) and a full-width gold PLAY button. The modifier is shown
+	before the pick, so the player chooses with the rule in view.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13208,11 +14552,18 @@ local function pick(map)
 	end
 end
 
+local function modifierOf(map)
+	return map.modifier or Maps.NO_MODIFIER
+end
+
 local function buildCard(parent, map, index, currentMapId)
 	local color = mapColor(map)
+	local modifier = modifierOf(map)
+	-- Card grew by 52 px for the modifier tag. Art (12..100) and the tag
+	-- (104..148) never overlap, and the PLAY button keeps its 12 px margin.
 	local card = Kit.panel(parent, {
 		name = "Map_" .. tostring(map.id),
-		size = UDim2.new(1, 0, 0, 172),
+		size = UDim2.new(1, 0, 0, 224),
 		color = Kit.colors.panel,
 		order = index,
 		strokeColor = map.id == currentMapId and Kit.colors.gold or Kit.colors.stroke,
@@ -13250,6 +14601,33 @@ local function buildCard(parent, map, index, currentMapId)
 		size = UDim2.new(1, -120, 0, 52),
 		position = UDim2.fromOffset(110, 38),
 		wrap = true,
+	})
+
+	-- Map modifier tag: the name plus the short rule, in the map accent. Server
+	-- applies the numbers; this is only the label, so the card and the rules
+	-- can never disagree about which map does what.
+	local tag = Kit.make("Frame", {
+		Name = "Modifier",
+		Size = UDim2.new(1, -24, 0, 44),
+		Position = UDim2.fromOffset(12, 104),
+		BackgroundColor3 = Kit.colors.panelLight,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	})
+	Kit.corner(tag, 8)
+	local tagStroke = Kit.stroke(tag, color, 1.5)
+	tagStroke.Transparency = 0.25
+	tag.Parent = card
+
+	Kit.text(tag, {
+		name = "ModifierText",
+		text = string.format("%s  \u{00B7}  %s", string.upper(modifier.name or "MODIFIER"), modifier.short or ""),
+		textSize = Kit.TEXT,
+		color = color,
+		size = UDim2.new(1, -16, 1, 0),
+		position = UDim2.fromOffset(8, 0),
+		wrap = true,
+		verticalAlign = Enum.TextYAlignment.Center,
 	})
 
 	Kit.action(card, {
@@ -13809,6 +15187,18 @@ local function buildPreviewParts(tower)
 		part(Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
 		part(Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
+	elseif shape == "dome" then
+		part(Vector3.new(4.4, 2.2, 4.4), Vector3.new(0, 2.0, 0), baseColor)
+		part(Vector3.new(4.0, 1.0, 4.0), Vector3.new(0, 3.4, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(3.0, 1.0, 3.0), Vector3.new(0, 4.3, 0), baseColor:Lerp(accentColor, 0.25), Enum.Material.Metal)
+		part(Vector3.new(1.2, 1.8, 1.2), Vector3.new(0, 6.2, 0), accentColor, Enum.Material.Neon)
+	elseif shape == "wide" then
+		part(Vector3.new(6.0, 1.6, 4.4), Vector3.new(0, 1.7, 0), baseColor)
+		part(Vector3.new(1.0, 1.2, 4.6), Vector3.new(-2.6, 0.8, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(1.0, 1.2, 4.6), Vector3.new(2.6, 0.8, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(2.4, 1.2, 2.4), Vector3.new(0, 3.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(0.9, 0.9, 4.0), Vector3.new(0, 3.4, -2.4), darkTrim, Enum.Material.Metal, Enum.PartType.Block, CFrame.Angles(math.rad(-20), 0, 0))
+		part(Vector3.new(1.6, 0.6, 1.6), Vector3.new(0, 3.9, 0), accentColor, Enum.Material.Neon)
 	else -- cube
 		part(Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
 		part(Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, Enum.Material.Metal)
@@ -16535,6 +17925,26 @@ local PATTERNS = {
 		".abbbba.",
 		"..aaaa..",
 		"........",
+	},
+	dome = {
+		"...aa...",
+		"..aaaa..",
+		".abbbba.",
+		".bbbbbb.",
+		"abbbbbba",
+		"abbbbbba",
+		".bbddbb.",
+		"..dddd..",
+	},
+	wide = {
+		"........",
+		"..aaaa..",
+		".abbbba.",
+		"abbbbbba",
+		"abbbbbba",
+		".bbbbbb.",
+		".dddddd.",
+		".d.dd.d.",
 	},
 }
 

@@ -6,7 +6,9 @@
 	base before any wave can start, then closes the sheet.
 
 	Each card is a hand-drawn pixel picture (no uploaded images), the map name in
-	gold, one line about the map, and a full-width gold PLAY button.
+	gold, one line about the map, the map modifier (the rule that applies on the
+	server for that map) and a full-width gold PLAY button. The modifier is shown
+	before the pick, so the player chooses with the rule in view.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -86,11 +88,18 @@ local function pick(map)
 	end
 end
 
+local function modifierOf(map)
+	return map.modifier or Maps.NO_MODIFIER
+end
+
 local function buildCard(parent, map, index, currentMapId)
 	local color = mapColor(map)
+	local modifier = modifierOf(map)
+	-- Card grew by 52 px for the modifier tag. Art (12..100) and the tag
+	-- (104..148) never overlap, and the PLAY button keeps its 12 px margin.
 	local card = Kit.panel(parent, {
 		name = "Map_" .. tostring(map.id),
-		size = UDim2.new(1, 0, 0, 172),
+		size = UDim2.new(1, 0, 0, 224),
 		color = Kit.colors.panel,
 		order = index,
 		strokeColor = map.id == currentMapId and Kit.colors.gold or Kit.colors.stroke,
@@ -128,6 +137,33 @@ local function buildCard(parent, map, index, currentMapId)
 		size = UDim2.new(1, -120, 0, 52),
 		position = UDim2.fromOffset(110, 38),
 		wrap = true,
+	})
+
+	-- Map modifier tag: the name plus the short rule, in the map accent. Server
+	-- applies the numbers; this is only the label, so the card and the rules
+	-- can never disagree about which map does what.
+	local tag = Kit.make("Frame", {
+		Name = "Modifier",
+		Size = UDim2.new(1, -24, 0, 44),
+		Position = UDim2.fromOffset(12, 104),
+		BackgroundColor3 = Kit.colors.panelLight,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	})
+	Kit.corner(tag, 8)
+	local tagStroke = Kit.stroke(tag, color, 1.5)
+	tagStroke.Transparency = 0.25
+	tag.Parent = card
+
+	Kit.text(tag, {
+		name = "ModifierText",
+		text = string.format("%s  \u{00B7}  %s", string.upper(modifier.name or "MODIFIER"), modifier.short or ""),
+		textSize = Kit.TEXT,
+		color = color,
+		size = UDim2.new(1, -16, 1, 0),
+		position = UDim2.fromOffset(8, 0),
+		wrap = true,
+		verticalAlign = Enum.TextYAlignment.Center,
 	})
 
 	Kit.action(card, {
