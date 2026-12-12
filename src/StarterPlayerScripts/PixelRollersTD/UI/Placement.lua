@@ -554,24 +554,32 @@ local function makeHintGui()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "PRTD_Placement"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 5
+	-- false: the Roblox top bar pushes this down, so the hint is never covered.
+	gui.IgnoreGuiInset = false
+	gui.DisplayOrder = 6
 	gui.Parent = player:WaitForChild("PlayerGui")
 	return gui
 end
 
 local function createHintLabel(gui)
+	-- Sits above the bottom HUD strip (loadout cards and START WAVE), never on
+	-- top of the START button and never under the Roblox top bar.
 	local frame = make("Frame", {
 		Name = "Hint",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -96),
-		Size = UDim2.fromOffset(320, 44),
+		Position = UDim2.new(0.5, 0, 1, -180),
+		Size = UDim2.new(1, -24, 0, 66),
 		BackgroundColor3 = PALETTE.ink,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 	}, {
-		make("UICorner", { CornerRadius = UDim.new(0, 10) }),
-		make("UIStroke", { Color = PALETTE.gold, Thickness = 1.5, Transparency = 0.2 }),
+		make("UICorner", { CornerRadius = UDim.new(0, 12) }),
+		make("UIStroke", { Color = PALETTE.gold, Thickness = 2, Transparency = 0.1 }),
+		make("UISizeConstraint", { MaxSize = Vector2.new(520, 66) }),
+		make("UIPadding", {
+			PaddingLeft = UDim.new(0, 14),
+			PaddingRight = UDim.new(0, 14),
+		}),
 	})
 	frame.Visible = false
 	frame.Parent = gui
@@ -579,12 +587,12 @@ local function createHintLabel(gui)
 	local text = label({
 		Name = "Text",
 		Text = "",
-		Size = UDim2.fromScale(0.94, 1),
+		Size = UDim2.new(1, -20, 1, 0),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundTransparency = 1,
 		TextColor3 = PALETTE.green,
-		TextSize = 16,
+		TextSize = 18,
 		TextWrapped = true,
 	})
 	text.Parent = frame

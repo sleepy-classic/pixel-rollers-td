@@ -60,11 +60,16 @@ if not gui then
 	gui = Instance.new("ScreenGui")
 	gui.Name = Theme.GUI_NAME
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 5
 	gui.Parent = playerGui
 end
+-- The phone-first UI lays out inside the safe area, so Roblox's own top bar
+-- and the device notch must be excluded instead of overlapped.
+gui.IgnoreGuiInset = false
+pcall(function()
+	gui.ClipToDeviceSafeArea = true
+end)
 
 -- One UIScale for the whole interface: phones get a slightly smaller scale so
 -- the big buttons still fit, tablets and desktops stay at 1.
@@ -74,19 +79,13 @@ if not uiScale then
 	uiScale.Parent = gui
 end
 local function applyScale()
-	local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	local scale = 1
-	if viewport.X < 640 then
-		scale = 0.8
-	elseif viewport.X < 900 then
-		scale = 0.9
-	end
-	-- UIScale on a ScreenGui may be ignored by the engine, so the HUD root has
-	-- its own UIScale too. Panels keep their own layout.
-	uiScale.Scale = scale
+	-- The rebuilt UI is laid out for phones already. Shrinking it here would
+	-- push text under 18 px, so the screen scale stays 1 and each screen
+	-- handles a narrow viewport itself.
+	uiScale.Scale = 1
 	local hud = loaded and loaded.Hud
 	if hud and type(hud.setScale) == "function" then
-		pcall(hud.setScale, scale)
+		pcall(hud.setScale, 1)
 	end
 end
 applyScale()
@@ -140,8 +139,11 @@ local MODULES = {
 	{ folder = "UI", name = "Leaderboard" },
 	{ folder = "UI", name = "Daily" },
 	{ folder = "UI", name = "Settings" },
+	{ folder = "UI", name = "MenuSheet" },
+	{ folder = "UI", name = "MapSheet" },
 	{ folder = nil, name = "Effects" },
-	-- Last: it checks the client tree and the remotes a few seconds after join.
+	-- Last two: the guided first join, then the path + layout self-check.
+	{ folder = nil, name = "Tutorial" },
 	{ folder = nil, name = "SelfCheck" },
 }
 

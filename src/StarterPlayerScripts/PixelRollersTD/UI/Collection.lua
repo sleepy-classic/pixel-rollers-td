@@ -1,810 +1,377 @@
 --[[
-	Collection (LocalScript module, client)
+	Collection (ModuleScript, client)
 	--------------------------------------------------------------------------
-	The index book: every tower in the game, owned or not.
+	Phone-first tower index, shown as a full-height sheet.
 
-	- Owned towers show in full colour with star pips and a GOLDEN badge.
-	- Unowned towers are greyed out and hide their stats behind "???".
-	- Filter chips (All + one per rarity) and an "Owned only" toggle narrow the
-	  grid; a counter shows how complete the index is.
-	- Selecting a card opens a detail sheet with the tower's stats, ability text
-	  and its three upgrades.
+	- Every tower in the game, owned or not.
+	- Owned towers show in colour with stars and a GOLDEN tag when shiny.
+	- Unowned towers are dimmed and show "???" instead of stats.
+	- Tap a card for its detail: stats, ability text and the three upgrades.
 
-	Everything is drawn from the shared Towers table and the profile snapshot,
-	so the book always matches what the server can actually give out.
+	Drawn only from the shared Towers table and the State snapshot.
 ]]
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 
--- The shared modules live in ReplicatedStorage, never next to the UI folder.
-local package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+local Package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
 	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
-if not package then
+if not Package then
 	error("[PixelRollersTD] Ui.Collection: ReplicatedStorage.PixelRollersTD is missing")
 end
-local Config = require(package:WaitForChild("Config"))
-local Towers = require(package:WaitForChild("Towers"))
-local Rarities = require(package:WaitForChild("Rarities"))
-local Theme = require(script.Parent:WaitForChild("Theme"))
-local State = require(script.Parent:WaitForChild("State"))
-local Screens = require(script.Parent:WaitForChild("Screens"))
+local Config = require(Package:FindFirstChild("Config") or Package:WaitForChild("Config", 10))
+local Towers = require(Package:FindFirstChild("Towers") or Package:WaitForChild("Towers", 10))
+local Rarities = require(Package:FindFirstChild("Rarities") or Package:WaitForChild("Rarities", 10))
 
-local player = Players.LocalPlayer
-local PALETTE = Config.Palette
-
---------------------------------------------------------------------------------
--- Theme-safe helpers
---------------------------------------------------------------------------------
-
-local function make(className, props, children)
-	if Theme and Theme.make then
-		return Theme.make(className, props, children)
-	end
-	local instance = Instance.new(className)
-	for key, value in pairs(props or {}) do
-		instance[key] = value
-	end
-	for _, child in ipairs(children or {}) do
-		child.Parent = instance
-	end
-	return instance
-end
-
-local function corner(parent, radius)
-	make("UICorner", { CornerRadius = UDim.new(0, radius or 8) }).Parent = parent
-	return parent
-end
-
-local function stroke(parent, color, thickness, transparency)
-	make("UIStroke", {
-		Color = color or PALETTE.gold,
-		Thickness = thickness or 1.5,
-		Transparency = transparency or 0,
-	}).Parent = parent
-	return parent
-end
-
-local function label(props)
-	props.Font = props.Font or Enum.Font.Arcade
-	props.BackgroundTransparency = props.BackgroundTransparency or 1
-	props.BorderSizePixel = 0
-	return make("TextLabel", props)
-end
-
-local function button(props, onClick)
-	local instance = make("TextButton", {
-		Name = props.name or "Button",
-		Text = props.text or "",
-		Size = props.size or UDim2.fromOffset(100, 40),
-		Position = props.position or UDim2.fromOffset(0, 0),
-		AnchorPoint = props.anchorPoint or Vector2.new(0, 0),
-		BackgroundColor3 = props.color or PALETTE.panel,
-		BackgroundTransparency = props.transparency or 0,
-		TextColor3 = props.textColor or PALETTE.white,
-		TextSize = props.textSize or 14,
-		Font = Enum.Font.Arcade,
-		BorderSizePixel = 0,
-		AutoButtonColor = true,
-		TextWrapped = true,
-	})
-	corner(instance, props.radius or 8)
-	stroke(instance, props.strokeColor or PALETTE.goldDark, 1.5, 0.35)
-	instance.SelectionImageObject = make("Frame", {
-		Name = "Selection",
-		Size = UDim2.fromScale(1.08, 1.14),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundTransparency = 1,
-	}, {
-		make("UICorner", { CornerRadius = UDim.new(0, 10) }),
-		make("UIStroke", { Color = PALETTE.white, Thickness = 2 }),
-	})
-	instance.Activated:Connect(function()
-		if onClick then
-			onClick()
-		end
-	end)
-	return instance
-end
-
-local function towerArt(tower, size)
-	local holder = make("Frame", {
-		Name = "Art",
-		Size = UDim2.fromOffset(size, size),
-		BackgroundTransparency = 1,
-	})
-	if Theme and Theme.towerIcon then
-		local ok, icon = pcall(Theme.towerIcon, tower, size)
-		if ok and icon then
-			icon.Parent = holder
-			return holder
-		end
-	end
-	local base = make("Frame", {
-		Size = UDim2.fromScale(0.6, 0.6),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.62),
-		BackgroundColor3 = tower.colors and tower.colors.base or PALETTE.blue,
-		BorderSizePixel = 0,
-	})
-	base.Parent = holder
-	local accent = make("Frame", {
-		Size = UDim2.fromScale(0.22, 0.22),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.24),
-		BackgroundColor3 = tower.colors and tower.colors.accent or PALETTE.gold,
-		BorderSizePixel = 0,
-	})
-	accent.Parent = holder
-	return holder
-end
-
--- Small pixel star pips (the Arcade font has no star glyph, so these are frames).
-local function starRow(count, total, pixel)
-	pixel = pixel or 6
-	local holder = make("Frame", {
-		Name = "Stars",
-		Size = UDim2.fromOffset(total * (pixel + 3), pixel),
-		BackgroundTransparency = 1,
-	})
-	for index = 1, total do
-		local pip = make("Frame", {
-			Size = UDim2.fromOffset(pixel, pixel),
-			Position = UDim2.fromOffset((index - 1) * (pixel + 3), 0),
-			BackgroundColor3 = index <= count and PALETTE.gold or PALETTE.panel,
-			BorderSizePixel = 0,
-		})
-		pip.Parent = holder
-	end
-	return holder
-end
-
---------------------------------------------------------------------------------
--- Panel state
---------------------------------------------------------------------------------
+local UI = script.Parent
+local Kit = require(UI:WaitForChild("Kit"))
+local Sheet = require(UI:WaitForChild("Sheet"))
+local Theme = require(UI:WaitForChild("Theme"))
+local State = require(UI.Parent:WaitForChild("State"))
 
 local Collection = {}
 
-local gui = nil
-local root = nil
-local grid = nil
-local gridLayout = nil
-local counterLabel = nil
-local detailSheet = nil
-local detailContent = nil
-local open = false
-local activeFilter = "All"
-local ownedOnly = false
-local connections = {}
-local filterButtons = {}
-
-local function isOwned(towerId)
-	local state = State.get() or {}
-	local inventory = state.inventory or {}
-	return inventory[towerId] ~= nil
+local function stateNow()
+	return State.get() or {}
 end
 
 local function ownedEntry(towerId)
-	local state = State.get() or {}
-	local inventory = state.inventory or {}
+	local inventory = stateNow().inventory or {}
 	return inventory[towerId]
 end
 
-local function matchesFilter(tower)
-	if activeFilter ~= "All" and tower.rarity ~= activeFilter then
-		return false
-	end
-	if ownedOnly and not isOwned(tower.id) then
-		return false
-	end
-	return true
-end
-
---------------------------------------------------------------------------------
--- Detail sheet
---------------------------------------------------------------------------------
-
-local function closeDetail()
-	if detailSheet then
-		detailSheet.Visible = false
-	end
-end
-
-local function addDetailRow(parent, name, value, order)
-	local row = make("Frame", {
-		Name = name,
-		Size = UDim2.fromOffset(0, 20),
+local function towerArt(parent, tower, pixels, dim)
+	local holder = Kit.make("Frame", {
+		Name = "Art",
+		Size = UDim2.fromOffset(pixels, pixels),
 		BackgroundTransparency = 1,
-		LayoutOrder = order,
+		ZIndex = 5,
 	})
-	row.Parent = parent
-	label({
-		Text = name,
-		Size = UDim2.fromScale(0.6, 1),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = PALETTE.white,
-		TextTransparency = 0.4,
-		TextSize = 12,
-		Parent = row,
-	})
-	label({
-		Text = value,
-		Size = UDim2.fromScale(0.4, 1),
-		Position = UDim2.fromScale(0.6, 0),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = PALETTE.gold,
-		TextSize = 12,
-		Parent = row,
-	})
-end
-
-local function fillDetail(tower)
-	if not detailContent then
-		return
-	end
-	detailContent:ClearAllChildren()
-	local owned = isOwned(tower.id)
-	local entry = ownedEntry(tower.id)
-	local rarity = Rarities.get(tower.rarity)
-
-	make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Vertical,
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}).Parent = detailContent
-
-	local header = make("Frame", {
-		Name = "Header",
-		Size = UDim2.fromOffset(0, 56),
-		BackgroundTransparency = 1,
-		LayoutOrder = 1,
-	})
-	header.Parent = detailContent
-
-	local art = towerArt(tower, 48)
-	art.Position = UDim2.fromOffset(0, 0)
-	art.Parent = header
-
-	label({
-		Text = owned and tower.name or "???",
-		Size = UDim2.new(1, -60, 0.5, 0),
-		Position = UDim2.fromOffset(56, 0),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = PALETTE.white,
-		TextSize = 16,
-		Parent = header,
-	})
-	label({
-		Text = string.upper(tower.rarity) .. (entry and entry.shiny and "  ·  GOLDEN" or ""),
-		Size = UDim2.new(1, -60, 0.34, 0),
-		Position = UDim2.fromOffset(56, 22),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = entry and entry.shiny and PALETTE.gold or rarity.color,
-		TextSize = 11,
-		Parent = header,
-	})
-
-	if entry then
-		local stars = starRow(entry.stars or 0, Config.Economy.MaxStars, 7)
-		stars.Position = UDim2.fromOffset(56, 40)
-		stars.Parent = header
-	end
-
-	label({
-		Text = owned and (tower.desc or "") or "Roll this tower to reveal its stats.",
-		Size = UDim2.fromOffset(0, 30),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = PALETTE.white,
-		TextTransparency = 0.2,
-		TextSize = 11,
-		TextWrapped = true,
-		LayoutOrder = 2,
-		Parent = detailContent,
-	})
-
-	if owned then
-		local stats = make("Frame", {
-			Name = "Stats",
-			Size = UDim2.fromOffset(0, 96),
-			BackgroundColor3 = PALETTE.panel,
-			BackgroundTransparency = 0.3,
-			BorderSizePixel = 0,
-			LayoutOrder = 3,
-		})
-		corner(stats, 6)
-		stats.Parent = detailContent
-		make("UIListLayout", { Padding = UDim.new(0, 0) }).Parent = stats
-		make("UIPadding", {
-			PaddingTop = UDim.new(0, 6),
-			PaddingLeft = UDim.new(0, 8),
-			PaddingRight = UDim.new(0, 8),
-		}).Parent = stats
-		addDetailRow(stats, "Damage", string.format("%.0f", tower.damage), 1)
-		addDetailRow(stats, "Range", string.format("%.1f", tower.range), 2)
-		addDetailRow(stats, "Fire rate", string.format("%.2f/s", tower.fireRate), 3)
-		addDetailRow(stats, "Cost", string.format("%d coins", tower.cost), 4)
-
-		label({
-			Text = "UPGRADES",
-			Size = UDim2.fromOffset(0, 16),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = PALETTE.gold,
-			TextSize = 10,
-			LayoutOrder = 4,
-			Parent = detailContent,
-		})
-		for index, upgrade in ipairs(tower.upgrades) do
-			label({
-				Text = string.format("LV %d  ·  %d DMG  ·  %.1f RNG  ·  %d coins",
-					index + 1,
-					upgrade.damage or tower.damage,
-					upgrade.range or tower.range,
-					upgrade.cost or 0),
-				Size = UDim2.fromOffset(0, 18),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextColor3 = PALETTE.white,
-				TextTransparency = 0.25,
-				TextSize = 10,
-				LayoutOrder = 4 + index,
-				Parent = detailContent,
-			})
-		end
-	else
-		label({
-			Text = "ABILITY  ·  " .. string.upper((string.gsub(tower.ability or "none", "(%u)", " %1"))),
-			Size = UDim2.fromOffset(0, 18),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = PALETTE.white,
-			TextTransparency = 0.5,
-			TextSize = 10,
-			LayoutOrder = 3,
-			Parent = detailContent,
-		})
-	end
-end
-
-local function openDetail(towerId)
-	local tower = Towers.byId[towerId]
-	if not tower or not detailSheet then
-		return
-	end
-	fillDetail(tower)
-	detailSheet.Visible = true
-	-- Slide up from just off the bottom edge into its resting place.
-	detailSheet.Position = UDim2.new(0, 0, 1, -208)
-	TweenService:Create(detailSheet, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.new(0, 0, 1, -250),
-	}):Play()
-end
-
---------------------------------------------------------------------------------
--- Grid
---------------------------------------------------------------------------------
-
-local function buildCard(tower)
-	local owned = isOwned(tower.id)
-	local entry = ownedEntry(tower.id)
-	local rarity = Rarities.get(tower.rarity)
-
-	local card = button({
-		name = tower.id,
-		text = "",
-		size = UDim2.fromOffset(140, 178),
-		color = PALETTE.panel,
-		strokeColor = owned and rarity.color or PALETTE.goldDark,
-	}, function()
-		openDetail(tower.id)
+	local ok, icon = pcall(function()
+		return Theme.towerIcon(tower, pixels)
 	end)
-	stroke(card, owned and rarity.color or PALETTE.goldDark, 2, owned and 0 or 0.4)
-
-	local art = towerArt(tower, 64)
-	art.AnchorPoint = Vector2.new(0.5, 0)
-	art.Position = UDim2.new(0.5, 0, 0, 12)
-	art.Parent = card
-
-	if not owned then
-		-- Silhouette: a dark plate over the art, plus a "?" tag.
-		for _, piece in ipairs(art:GetDescendants()) do
-			if piece:IsA("Frame") then
-				piece.BackgroundColor3 = Color3.fromRGB(48, 52, 66)
-			elseif piece:IsA("ImageLabel") or piece:IsA("ImageButton") then
-				piece.ImageColor3 = Color3.fromRGB(48, 52, 66)
+	if ok and icon then
+		icon.Parent = holder
+	else
+		Kit.make("Frame", {
+			Size = UDim2.fromScale(0.62, 0.62),
+			Position = UDim2.fromScale(0.5, 0.62),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = tower.colors and tower.colors.base or Kit.colors.blue,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+		}).Parent = holder
+		Kit.make("Frame", {
+			Size = UDim2.fromScale(0.24, 0.24),
+			Position = UDim2.fromScale(0.5, 0.24),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = tower.colors and tower.colors.accent or Kit.colors.gold,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+		}).Parent = holder
+	end
+	if dim then
+		for _, child in ipairs(holder:GetChildren()) do
+			if child:IsA("Frame") then
+				child.BackgroundTransparency = 0.65
 			end
 		end
-		local tag = label({
-			Text = "?",
-			Size = UDim2.fromOffset(28, 28),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.3),
-			BackgroundColor3 = PALETTE.ink,
-			BackgroundTransparency = 0,
-			TextColor3 = PALETTE.gold,
-			TextSize = 20,
-			Parent = card,
-		})
-		corner(tag, 6)
 	end
-
-	label({
-		Text = owned and tower.name or "???",
-		Size = UDim2.new(1, -10, 0, 18),
-		Position = UDim2.new(0, 5, 1, -56),
-		TextColor3 = owned and PALETTE.white or PALETTE.white,
-		TextTransparency = owned and 0 or 0.5,
-		TextSize = 12,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = card,
-	})
-
-	label({
-		Text = string.upper(tower.rarity),
-		Size = UDim2.new(1, -10, 0, 14),
-		Position = UDim2.new(0, 5, 1, -38),
-		TextColor3 = owned and rarity.color or PALETTE.white,
-		TextTransparency = owned and 0 or 0.6,
-		TextSize = 10,
-		Parent = card,
-	})
-
-	local stars = starRow(entry and entry.stars or 0, Config.Economy.MaxStars, 5)
-	stars.Position = UDim2.new(0, 5, 1, -18)
-	stars.Parent = card
-
-	if entry and entry.shiny then
-		local shiny = make("Frame", {
-			Size = UDim2.fromOffset(48, 16),
-			Position = UDim2.new(1, -4, 0, 4),
-			AnchorPoint = Vector2.new(1, 0),
-			BackgroundColor3 = PALETTE.gold,
-			BorderSizePixel = 0,
-		})
-		corner(shiny, 4)
-		shiny.Parent = card
-		label({
-			Text = "GOLDEN",
-			Size = UDim2.fromScale(1, 1),
-			TextColor3 = PALETTE.ink,
-			TextSize = 9,
-			Parent = shiny,
-		})
-	end
-
-	return card
-end
-
-local function renderGrid()
-	if not grid then
-		return
-	end
-	for _, child in ipairs(grid:GetChildren()) do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-
-	local shown = 0
-	local total = 0
-	local ownedCount = 0
-	for _, tower in ipairs(Towers.list) do
-		total += 1
-		if isOwned(tower.id) then
-			ownedCount += 1
-		end
-		if matchesFilter(tower) then
-			local card = buildCard(tower)
-			card.LayoutOrder = shown
-			card.Parent = grid
-			shown += 1
-		end
-	end
-
-	if counterLabel then
-		counterLabel.Text = string.format("%d/%d owned  ·  %d shown", ownedCount, total, shown)
-	end
-	if shown == 0 then
-		label({
-			Text = "No towers match this filter.",
-			Size = UDim2.fromOffset(0, 40),
-			TextColor3 = PALETTE.white,
-			TextTransparency = 0.4,
-			TextSize = 13,
-			LayoutOrder = 1,
-			Parent = grid,
-		})
-	end
-end
-
-local function refreshFilterButtons()
-	for name, filterButton in pairs(filterButtons) do
-		local isActive = (name == activeFilter)
-		filterButton.BackgroundColor3 = isActive and PALETTE.gold or PALETTE.panel
-		filterButton.TextColor3 = isActive and PALETTE.ink or PALETTE.white
-	end
-end
-
-local function buildFilters(parent)
-	local holder = make("Frame", {
-		Name = "Filters",
-		Size = UDim2.new(1, 0, 0, 40),
-		BackgroundTransparency = 1,
-		Parent = parent,
-	}, {
-		make("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			Padding = UDim.new(0, 5),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Wraps = true,
-		}),
-	})
-
-	local names = { "All" }
-	for _, name in ipairs(Rarities.Order) do
-		table.insert(names, name)
-	end
-
-	for index, name in ipairs(names) do
-		local chip = button({
-			name = name,
-			text = name,
-			size = UDim2.fromOffset(74, 32),
-			textSize = 11,
-		}, function()
-			activeFilter = name
-			refreshFilterButtons()
-			renderGrid()
-		end)
-		chip.LayoutOrder = index
-		chip.Parent = holder
-		filterButtons[name] = chip
-	end
-
-	local ownedChip
-	ownedChip = button({
-		name = "OwnedOnly",
-		text = "OWNED",
-		size = UDim2.fromOffset(74, 32),
-		textSize = 11,
-		color = PALETTE.panel,
-	}, function()
-		ownedOnly = not ownedOnly
-		ownedChip.BackgroundColor3 = ownedOnly and PALETTE.green or PALETTE.panel
-		ownedChip.TextColor3 = ownedOnly and PALETTE.ink or PALETTE.white
-		renderGrid()
-	end)
-	ownedChip.LayoutOrder = 20
-	ownedChip.Parent = holder
-	filterButtons.owned = ownedChip
-
-	refreshFilterButtons()
+	holder.Parent = parent
 	return holder
 end
 
---------------------------------------------------------------------------------
--- GUI
---------------------------------------------------------------------------------
-
-local function buildGui()
-	gui = Instance.new("ScreenGui")
-	gui.Name = "PRTD_Collection"
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 13
-	gui.Parent = player:WaitForChild("PlayerGui")
-
-	root = make("Frame", {
-		Name = "Root",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = PALETTE.ink,
-		BackgroundTransparency = 0.45,
-		BorderSizePixel = 0,
-		Visible = false,
-	})
-	root.Parent = gui
-
-	local panel = make("Frame", {
-		Name = "Panel",
-		Size = UDim2.fromScale(0.95, 0.9),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundColor3 = PALETTE.ink,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-	}, {
-		make("UISizeConstraint", { MaxSize = Vector2.new(880, 720), MinSize = Vector2.new(300, 380) }),
-	})
-	corner(panel, 14)
-	stroke(panel, PALETTE.gold, 2, 0)
-	panel.Parent = root
-
-	label({
-		Text = "COLLECTION",
-		Size = UDim2.new(0.6, 0, 0, 36),
-		Position = UDim2.fromOffset(14, 10),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = PALETTE.gold,
-		TextSize = 22,
-		Parent = panel,
-	})
-
-	counterLabel = label({
-		Text = "",
-		Size = UDim2.new(0.5, -56, 0, 36),
-		Position = UDim2.new(0.5, 0, 10),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = PALETTE.white,
-		TextTransparency = 0.35,
-		TextSize = 12,
-		Parent = panel,
-	})
-
-	local closeButton = button({
-		name = "Close",
-		text = "X",
-		size = UDim2.fromOffset(40, 34),
-		position = UDim2.new(1, -10, 0, 10),
-		anchorPoint = Vector2.new(1, 0),
-		color = PALETTE.panel,
-		textColor = PALETTE.white,
-		textSize = 18,
-	}, function()
-		Collection.close()
-	end)
-	closeButton.Parent = panel
-
-	buildFilters(panel).Position = UDim2.fromOffset(12, 50)
-
-	grid = make("ScrollingFrame", {
-		Name = "Grid",
-		Size = UDim2.new(1, -24, 1, -152),
-		Position = UDim2.fromOffset(12, 96),
+local function starRow(parent, count, total)
+	local holder = Kit.make("Frame", {
+		Name = "Stars",
+		Size = UDim2.fromOffset(total * 9, 8),
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		ScrollBarImageColor3 = PALETTE.gold,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.fromOffset(0, 0),
+		ZIndex = 6,
 	})
-	grid.Parent = panel
-	gridLayout = make("UIGridLayout", {
-		CellSize = UDim2.fromOffset(140, 178),
-		CellPadding = UDim2.fromOffset(8, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-	})
-	gridLayout.Parent = grid
-
-	detailSheet = make("Frame", {
-		Name = "Detail",
-		Size = UDim2.new(1, 0, 0, 250),
-		Position = UDim2.new(0, 0, 1, -250),
-		BackgroundColor3 = PALETTE.panel,
-		BorderSizePixel = 0,
-		Visible = false,
-		ZIndex = 5,
-	})
-	corner(detailSheet, 12)
-	stroke(detailSheet, PALETTE.gold, 2, 0)
-	detailSheet.Parent = panel
-
-	detailContent = make("ScrollingFrame", {
-		Name = "Content",
-		Size = UDim2.new(1, -20, 1, -40),
-		Position = UDim2.fromOffset(10, 34),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 3,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.fromOffset(0, 0),
-	})
-	detailContent.Parent = detailSheet
-
-	label({
-		Text = "DETAILS",
-		Size = UDim2.fromOffset(120, 20),
-		Position = UDim2.fromOffset(12, 8),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = PALETTE.gold,
-		TextSize = 12,
-		Parent = detailSheet,
-	})
-
-	local closeDetailButton = button({
-		name = "CloseDetail",
-		text = "X",
-		size = UDim2.fromOffset(32, 26),
-		position = UDim2.new(1, -8, 0, 8),
-		anchorPoint = Vector2.new(1, 0),
-		color = PALETTE.ink,
-		textColor = PALETTE.white,
-		textSize = 14,
-	}, function()
-		closeDetail()
-	end)
-	closeDetailButton.Parent = detailSheet
-	closeDetailButton.ZIndex = 6
-
-	root.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			local position = input.Position
-			local panelPosition = panel.AbsolutePosition
-			local panelSize = panel.AbsoluteSize
-			if position.X < panelPosition.X or position.X > panelPosition.X + panelSize.X
-				or position.Y < panelPosition.Y or position.Y > panelPosition.Y + panelSize.Y then
-				Collection.close()
-			end
-		end
-	end)
+	for index = 1, total do
+		Kit.make("Frame", {
+			Size = UDim2.fromOffset(6, 6),
+			Position = UDim2.fromOffset((index - 1) * 9, 0),
+			BackgroundColor3 = index <= count and Kit.colors.gold or Kit.colors.stroke,
+			BorderSizePixel = 0,
+			ZIndex = 6,
+		}).Parent = holder
+	end
+	holder.Parent = parent
+	return holder
 end
 
---------------------------------------------------------------------------------
--- Public API
---------------------------------------------------------------------------------
+local function sortedTowers()
+	local list = {}
+	for _, tower in ipairs(Towers.list) do
+		table.insert(list, tower)
+	end
+	table.sort(list, function(a, b)
+		local orderA = Rarities.orderOf(a.rarity)
+		local orderB = Rarities.orderOf(b.rarity)
+		if orderA == orderB then
+			return a.name < b.name
+		end
+		return orderA > orderB
+	end)
+	return list
+end
+
+local function ownedCount()
+	local count = 0
+	for _, tower in ipairs(Towers.list) do
+		if ownedEntry(tower.id) then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function statLine(tower)
+	if (tower.damage or 0) <= 0 then
+		return string.format("SUPPORT   RANGE %d", tower.range or 0)
+	end
+	return string.format("DMG %d   RANGE %d   SPD %.1f", tower.damage, tower.range or 0, tower.fireRate or 0)
+end
 
 function Collection.open()
-	if not gui then
-		return
-	end
-	open = true
-	root.Visible = true
-	renderGrid()
-	if Screens and Screens.open then
-		Screens.open("collection")
-	end
+	local total = #Towers.list
+	local owned = ownedCount()
+
+	Sheet.open({
+		name = "collection",
+		title = "TOWERS",
+		subtitle = string.format("%d of %d collected", owned, total),
+		build = function(content, close)
+			local grid = Kit.scroll(content, {
+				name = "Grid",
+				size = UDim2.fromScale(1, 1),
+				cellSize = UDim2.new(1 / 3, -8, 0, 136),
+				columns = 3,
+				gap = UDim2.fromOffset(8, 8),
+				padding = 4,
+			})
+
+			local detail = Kit.make("Frame", {
+				Name = "Detail",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Visible = false,
+				ZIndex = 10,
+			})
+			detail.Parent = content
+
+			local detailScroll -- built per tower, inside showDetail
+			local backButton
+
+			local function showGrid()
+				detail.Visible = false
+				grid.Visible = true
+			end
+
+			local function showDetail(tower)
+				grid.Visible = false
+				detail.Visible = true
+				detail:ClearAllChildren()
+
+				local entry = ownedEntry(tower.id)
+				local rarity = Rarities.get(tower.rarity)
+
+				detailScroll = Kit.scroll(detail, {
+					name = "DetailScroll",
+					size = UDim2.new(1, 0, 1, -72),
+					position = UDim2.fromOffset(0, 0),
+					padding = 8,
+					gap = 10,
+				})
+
+				local header = Kit.panel(detailScroll, {
+					name = "Header",
+					size = UDim2.new(1, 0, 0, 118),
+					color = Kit.colors.panel,
+					strokeColor = rarity.color,
+				})
+				local art = towerArt(header, tower, 72, not entry)
+				art.AnchorPoint = Vector2.new(0, 0.5)
+				art.Position = UDim2.new(0, 12, 0.5, 0)
+
+				Kit.text(header, {
+					name = "Name",
+					text = tower.name,
+					textSize = Kit.TEXT_BIG,
+					color = Kit.colors.white,
+					size = UDim2.new(1, -110, 0, 30),
+					position = UDim2.fromOffset(94, 14),
+				})
+				Kit.text(header, {
+					name = "Rarity",
+					text = string.upper(tower.rarity) .. "  ·  " .. tostring(tower.cost) .. " COINS",
+					textSize = Kit.TEXT,
+					color = rarity.color,
+					size = UDim2.new(1, -110, 0, 24),
+					position = UDim2.fromOffset(94, 46),
+				})
+				Kit.text(header, {
+					name = "Stats",
+					text = entry and statLine(tower) or "???   RANGE ???   SPD ???",
+					textSize = Kit.TEXT,
+					color = entry and Kit.colors.text or Kit.colors.muted,
+					size = UDim2.new(1, -110, 0, 24),
+					position = UDim2.fromOffset(94, 72),
+				})
+				if entry then
+					local tags = {}
+					if (entry.stars or 0) > 0 then
+						table.insert(tags, string.rep("*", math.min(5, entry.stars)))
+					end
+					if entry.shiny then
+						table.insert(tags, "GOLDEN")
+					end
+					local stars = starRow(header, entry.stars or 0, Config.Economy.MaxStars)
+					stars.Position = UDim2.fromOffset(94, 96)
+					if entry.shiny then
+						Kit.text(header, {
+							name = "Shiny",
+							text = "GOLDEN +25%",
+							textSize = Kit.TEXT,
+							color = Kit.colors.gold,
+							size = UDim2.fromOffset(130, 22),
+							position = UDim2.fromOffset(186, 88),
+						})
+					end
+				end
+
+				local about = Kit.panel(detailScroll, {
+					name = "About",
+					size = UDim2.new(1, 0, 0, 92),
+					color = Kit.colors.panel,
+				})
+				Kit.text(about, {
+					name = "Ability",
+					text = "ABILITY: " .. string.upper(tostring(tower.ability or "NONE")),
+					textSize = Kit.TEXT,
+					color = Kit.colors.gold,
+					size = UDim2.new(1, -24, 0, 24),
+					position = UDim2.fromOffset(12, 8),
+				})
+				Kit.text(about, {
+					name = "Desc",
+					text = entry and tostring(tower.desc or "") or "Roll this tower to learn what it does.",
+					textSize = Kit.TEXT,
+					color = Kit.colors.text,
+					size = UDim2.new(1, -24, 0, 52),
+					position = UDim2.fromOffset(12, 32),
+					wrap = true,
+				})
+
+				local upgrades = Kit.panel(detailScroll, {
+					name = "Upgrades",
+					size = UDim2.new(1, 0, 0, 168),
+					color = Kit.colors.panel,
+				})
+				Kit.text(upgrades, {
+					name = "Title",
+					text = "UPGRADES",
+					textSize = Kit.TEXT,
+					color = Kit.colors.gold,
+					size = UDim2.new(1, -24, 0, 24),
+					position = UDim2.fromOffset(12, 8),
+				})
+				for level = 1, 3 do
+					local step = tower.upgrades and tower.upgrades[level]
+					local row = Kit.make("Frame", {
+						Name = "Upgrade" .. level,
+						Size = UDim2.new(1, -24, 0, 38),
+						Position = UDim2.fromOffset(12, 32 + (level - 1) * 42),
+						BackgroundColor3 = Kit.colors.ink,
+						BorderSizePixel = 0,
+						ZIndex = 5,
+					})
+					Kit.corner(row, 8)
+					row.Parent = upgrades
+					Kit.text(row, {
+						name = "Cost",
+						text = step and string.format("LV %d   %d COINS", level + 1, step.cost or 0) or "LV ?",
+						textSize = Kit.TEXT,
+						color = Kit.colors.gold,
+						size = UDim2.new(0.5, -8, 1, 0),
+						position = UDim2.fromOffset(8, 0),
+					})
+					Kit.text(row, {
+						name = "Gain",
+						text = step and string.format("DMG %d  RNG %d", step.damage or 0, step.range or 0) or "",
+						textSize = Kit.TEXT,
+						color = Kit.colors.text,
+						size = UDim2.new(0.5, -8, 1, 0),
+						position = UDim2.new(0.5, 0, 0, 0),
+						align = Enum.TextXAlignment.Right,
+					})
+				end
+
+				backButton = Kit.secondary(detail, {
+					name = "Back",
+					text = "BACK TO ALL TOWERS",
+					size = UDim2.new(1, 0, 0, 56),
+					position = UDim2.new(0, 0, 1, -56),
+					textSize = Kit.TEXT,
+				})
+				backButton.Activated:Connect(function()
+					showGrid()
+				end)
+			end
+
+			for _, tower in ipairs(sortedTowers()) do
+				local entry = ownedEntry(tower.id)
+				local rarity = Rarities.get(tower.rarity)
+				local card = Kit.button(grid, {
+					name = tower.id,
+					text = "",
+					color = entry and Kit.colors.panel or Kit.colors.ink,
+					strokeColor = entry and rarity.color or Kit.colors.stroke,
+				})
+				local art = towerArt(card, tower, 52, not entry)
+				art.AnchorPoint = Vector2.new(0.5, 0)
+				art.Position = UDim2.new(0.5, 0, 0, 10)
+				Kit.text(card, {
+					name = "Name",
+					text = entry and tower.name or "???",
+					textSize = Kit.TEXT,
+					color = entry and Kit.colors.white or Kit.colors.muted,
+					size = UDim2.new(1, -8, 0, 24),
+					position = UDim2.new(0, 4, 0, 68),
+					align = Enum.TextXAlignment.Center,
+				})
+				Kit.text(card, {
+					name = "Rarity",
+					text = string.upper(tower.rarity),
+					textSize = Kit.TEXT,
+					color = entry and rarity.color or Kit.colors.stroke,
+					size = UDim2.new(1, -8, 0, 22),
+					position = UDim2.new(0, 4, 0, 92),
+					align = Enum.TextXAlignment.Center,
+				})
+				local stars = starRow(card, entry and entry.stars or 0, Config.Economy.MaxStars)
+				stars.Position = UDim2.new(0.5, -(Config.Economy.MaxStars * 9) / 2, 0, 118)
+
+				card.Activated:Connect(function()
+					showDetail(tower)
+				end)
+			end
+		end,
+	})
 end
 
 function Collection.close()
-	open = false
-	closeDetail()
-	if root then
-		root.Visible = false
-	end
-	if Screens and Screens.current and Screens.current() == "collection" then
-		Screens.close()
+	if Sheet.currentName() == "collection" then
+		Sheet.close()
 	end
 end
 
-function Collection.toggle()
-	if open then
-		Collection.close()
-	else
-		Collection.open()
-	end
-end
-
-Collection.isOpen = function()
-	return open
+function Collection.isOpen()
+	return Sheet.currentName() == "collection"
 end
 
 function Collection.start()
-	buildGui()
-	table.insert(connections, State.on(function()
-		if open then
-			renderGrid()
-		end
-	end))
-	table.insert(connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB then
-			if open then
-				if detailSheet and detailSheet.Visible then
-					closeDetail()
-				else
-					Collection.close()
-				end
-			end
-		end
-	end))
-	if Screens and Screens.register then
-		Screens.register("collection", { open = Collection.open, close = Collection.close })
-	end
+	-- The sheet is built when it opens.
 end
 
 return Collection

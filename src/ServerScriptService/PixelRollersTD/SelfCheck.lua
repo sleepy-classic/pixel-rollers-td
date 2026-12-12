@@ -54,9 +54,10 @@ local CLIENT_SCRIPTS = {
 }
 
 local CLIENT_UI = {
-	"Theme", "Screens", "Notify", "Hud", "Settings", "Placement",
-	"TowerPanel", "RollScreen", "Collection", "Loadout", "Shop",
-	"Quests", "Achievements", "Leaderboard", "Daily", "State", "Effects",
+	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "Settings",
+	"Placement", "TowerPanel", "RollScreen", "Collection", "Loadout",
+	"Shop", "Quests", "Achievements", "Leaderboard", "Daily", "State",
+	"Effects", "MenuSheet", "MapSheet", "Tutorial", "LayoutCheck",
 }
 
 local CLIENT_ROOT = "StarterPlayer.StarterPlayerScripts.PixelRollersTD"
@@ -150,6 +151,19 @@ function SelfCheck.run()
 	expect("Workspace.Baseplate", "BasePart")
 	expect("Workspace.SpawnLocation", "SpawnLocation")
 
+	-- Any board that already exists must have its ground, path, spawn and base.
+	local mapsFolder = Workspace:FindFirstChild("PixelRollersTD_Maps")
+	if mapsFolder then
+		for _, board in ipairs(mapsFolder:GetChildren()) do
+			if board:IsA("Folder") then
+				local prefix = "Workspace.PixelRollersTD_Maps." .. board.Name .. "."
+				expect(prefix .. "Ground", "BasePart")
+				expect(prefix .. "BaseCrystal", "BasePart")
+				expect(prefix .. "SpawnLintel", "BasePart")
+			end
+		end
+	end
+
 	if #missing == 0 then
 		print(string.format("[PRTD SelfCheck] PASS: %d paths checked on the server", checked))
 		return true, missing
@@ -163,6 +177,47 @@ function SelfCheck.run()
 end
 
 -- Called from Server.server.lua after the remotes and maps exist.
+-- Board check that can run after a player joins (the boot check runs before
+-- any board exists). Prints the same PASS / missing style.
+function SelfCheck.checkBoards()
+	local mapsFolder = Workspace:FindFirstChild("PixelRollersTD_Maps")
+	if not mapsFolder then
+		warn("[PRTD SelfCheck] FAIL: Workspace.PixelRollersTD_Maps is missing (no board built yet)")
+		return false, { "no board" }
+	end
+	local boards = 0
+	local missing = {}
+	for _, board in ipairs(mapsFolder:GetChildren()) do
+		if board:IsA("Folder") then
+			boards += 1
+			local parts = 0
+			for _, item in ipairs(board:GetDescendants()) do
+				if item:IsA("BasePart") then
+					parts += 1
+				end
+			end
+			for _, name in ipairs({ "Ground", "BaseCrystal", "SpawnLintel" }) do
+				if not board:FindFirstChild(name, true) then
+					table.insert(missing, board.Name .. "." .. name .. "  (missing)")
+				end
+			end
+			if parts < 20 then
+				table.insert(missing, board.Name .. " has only " .. parts .. " parts")
+			end
+			print(string.format("[PRTD SelfCheck] board %s: %d parts", board.Name, parts))
+		end
+	end
+	if #missing == 0 then
+		print(string.format("[PRTD SelfCheck] PASS: %d board(s) built with ground, spawn and base", boards))
+		return true, missing
+	end
+	warn(string.format("[PRTD SelfCheck] FAIL: %d board problem(s)", #missing))
+	for _, line in ipairs(missing) do
+		warn("  [PRTD SelfCheck] " .. line)
+	end
+	return false, missing
+end
+
 function SelfCheck.start()
 	if ranOnce then
 		return

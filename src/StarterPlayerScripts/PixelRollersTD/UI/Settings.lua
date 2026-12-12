@@ -1,289 +1,200 @@
 --[[
 	Settings (ModuleScript, client)
 	--------------------------------------------------------------------------
-	The settings panel: three switches (music, sound effects, battle effects),
-	the published roll odds, the pity counter and the build version.
+	Settings as a full-height phone sheet: three big toggles (music, sound
+	effects, battle effects), the published roll odds, the pity counter and the
+	build version.
 
-	Switches send `SetSetting` to the server. The server is the source of truth
-	and echoes the new values back in the next State snapshot.
+	Toggles send SetSetting to the server, which is the source of truth and
+	echoes the new values back in the next State snapshot.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local GuiService = game:GetService("GuiService")
 
-local Shared = ReplicatedStorage:WaitForChild("PixelRollersTD")
-local Config = require(Shared:WaitForChild("Config"))
-local Net = require(Shared:WaitForChild("Net"))
-local State = require(script.Parent.Parent.State)
-local Theme = require(script.Parent.Theme)
-local Screens = require(script.Parent.Screens)
+local UI = script.Parent
+local Kit = require(UI:WaitForChild("Kit"))
+local Sheet = require(UI:WaitForChild("Sheet"))
+local State = require(UI.Parent:WaitForChild("State"))
 
-local raritiesOk, Rarities = pcall(require, Shared:WaitForChild("Rarities", 10))
-
-local Settings = {}
-
-local panel
-local musicButton
-local sfxButton
-local effectsButton
-local pityLabel
-local firstButton
-
-local function switchText(label, value)
-	return label .. ": " .. (value and "ON" or "OFF")
+local Package = ReplicatedStorage:FindFirstChild("PixelRollersTD")
+	or ReplicatedStorage:WaitForChild("PixelRollersTD", 10)
+if not Package then
+	error("[PixelRollersTD] Ui.Settings: ReplicatedStorage.PixelRollersTD is missing")
 end
+local Config = require(Package:FindFirstChild("Config"))
+local Net = require(Package:FindFirstChild("Net"))
 
-local function styleSwitch(button, value)
-	button.TextColor3 = value and Theme.colors.green or Theme.colors.muted
-end
+local raritiesOk, Rarities = pcall(function()
+	return require(Package:FindFirstChild("Rarities"))
+end)
 
-local function send(key, value)
+local Panel = { visible = false }
+
+local send = function(key, value)
 	Net.fire(Config.Remotes.SetSetting, key, value)
 end
 
-local function build()
-	local gui = Theme.gui()
-	local existing = gui:FindFirstChild("SettingsPanel")
-	if existing then
-		existing:Destroy()
+local function toggleRow(parent, key, label, order)
+	local row = Kit.panel(parent, {
+		name = key,
+		size = UDim2.new(1, 0, 0, 76),
+		order = order,
+	})
+	Kit.text(row, {
+		name = "Label",
+		text = label,
+		size = UDim2.new(1, -136, 0, 76),
+		position = UDim2.fromOffset(16, 0),
+	})
+
+	local pill = Kit.button(row, {
+		name = "Toggle",
+		text = "ON",
+		size = UDim2.fromOffset(104, 56),
+		position = UDim2.new(1, -120, 0.5, 0),
+		anchor = Vector2.new(0, 0.5),
+		onClick = function()
+			local settings = (State.get() or {}).settings or {}
+			local current = settings[key] ~= false
+			send(key, not current)
+		end,
+	})
+
+	local function refresh(snapshot)
+		local settings = snapshot.settings or {}
+		local on = settings[key] ~= false
+		pill.Text = on and "ON" or "OFF"
+		pill.BackgroundColor3 = on and Kit.colors.gold or Kit.colors.panelLight
+		pill.TextColor3 = on and Kit.colors.ink or Kit.colors.text
 	end
 
-	panel = Theme.panel({
-		Name = "SettingsPanel",
-		size = UDim2.new(0.62, 0, 0.78, 0),
-		position = UDim2.fromScale(0.5, 0.5),
-		parent = gui,
-		zIndex = 20,
-	})
-	panel.Visible = false
-
-	Theme.label({
-		text = "SETTINGS",
-		size = UDim2.new(1, -24, 0, 34),
-		position = UDim2.fromOffset(12, 10),
-		textSize = 26,
-		textColor = Theme.colors.gold,
-		align = Enum.TextXAlignment.Left,
-		parent = panel,
-		zIndex = 21,
-	})
-
-	local close = Theme.button({
-		text = "X",
-		size = UDim2.fromOffset(44, 44),
-		position = UDim2.new(1, -56, 0, 10),
-		color = Theme.colors.panelLight,
-		textColor = Theme.colors.gold,
-		parent = panel,
-		zIndex = 22,
-		onClick = function()
-			Screens.close()
-		end,
-	})
-
-	local scroll = Theme.scroll({
-		size = UDim2.new(1, -24, 1, -74),
-		position = UDim2.fromOffset(12, 62),
-		parent = panel,
-		zIndex = 21,
-		padding = 8,
-		gap = 8,
-	})
-
-	-- ------------------------------------------------------------- switches --
-	local settings = State.get().settings or {}
-	musicButton = Theme.button({
-		Name = "MusicSwitch",
-		text = switchText("MUSIC", settings.music ~= false),
-		size = UDim2.new(1, -18, 0, 46),
-		color = Theme.colors.panelLight,
-		parent = scroll,
-		zIndex = 22,
-		onClick = function()
-			local current = (State.get().settings or {}).music ~= false
-			send("music", not current)
-		end,
-	})
-	musicButton.TextXAlignment = Enum.TextXAlignment.Left
-	styleSwitch(musicButton, settings.music ~= false)
-
-	sfxButton = Theme.button({
-		Name = "SoundSwitch",
-		text = switchText("SOUND EFFECTS", settings.sfx ~= false),
-		size = UDim2.new(1, -18, 0, 46),
-		color = Theme.colors.panelLight,
-		parent = scroll,
-		zIndex = 22,
-		onClick = function()
-			local current = (State.get().settings or {}).sfx ~= false
-			send("sfx", not current)
-		end,
-	})
-	sfxButton.TextXAlignment = Enum.TextXAlignment.Left
-	styleSwitch(sfxButton, settings.sfx ~= false)
-
-	effectsButton = Theme.button({
-		Name = "EffectsSwitch",
-		text = switchText("BATTLE EFFECTS", settings.effects ~= false),
-		size = UDim2.new(1, -18, 0, 46),
-		color = Theme.colors.panelLight,
-		parent = scroll,
-		zIndex = 22,
-		onClick = function()
-			local current = (State.get().settings or {}).effects ~= false
-			send("effects", not current)
-		end,
-	})
-	effectsButton.TextXAlignment = Enum.TextXAlignment.Left
-	styleSwitch(effectsButton, settings.effects ~= false)
-
-	Theme.label({
-		text = "Controls: drag with the right mouse button, Q/E or the left stick to orbit. Scroll, pinch or R/F to zoom. Left click / tap a build tile to place a tower.",
-		size = UDim2.new(1, -18, 0, 54),
-		textSize = 12,
-		transparent = true,
-		textColor = Theme.colors.muted,
-		align = Enum.TextXAlignment.Left,
-		wrap = true,
-		parent = scroll,
-		zIndex = 22,
-	})
-
-	-- ----------------------------------------------------------------- odds --
-	Theme.label({
-		text = "ROLL ODDS",
-		size = UDim2.new(1, -18, 0, 24),
-		textSize = 16,
-		transparent = true,
-		textColor = Theme.colors.gold,
-		align = Enum.TextXAlignment.Left,
-		parent = scroll,
-		zIndex = 22,
-	})
-
-	if raritiesOk and Rarities then
-		for _, entry in ipairs(Rarities.odds()) do
-			local row = Theme.make("Frame", {
-				Name = "Odds_" .. entry.name,
-				Size = UDim2.new(1, -18, 0, 22),
-				BackgroundTransparency = 1,
-				parent = scroll,
-				zIndex = 22,
-			})
-			Theme.label({
-				text = entry.name,
-				size = UDim2.new(0.6, 0, 1, 0),
-				textSize = 14,
-				transparent = true,
-				textColor = entry.color,
-				align = Enum.TextXAlignment.Left,
-				parent = row,
-				zIndex = 23,
-			})
-			Theme.label({
-				text = string.format("%.1f%%", entry.weight),
-				size = UDim2.new(0.4, 0, 1, 0),
-				position = UDim2.fromScale(0.6, 0),
-				textSize = 14,
-				transparent = true,
-				textColor = Theme.colors.text,
-				align = Enum.TextXAlignment.Right,
-				parent = row,
-				zIndex = 23,
-			})
-		end
-	end
-
-	pityLabel = Theme.label({
-		text = "",
-		size = UDim2.new(1, -18, 0, 34),
-		textSize = 13,
-		transparent = true,
-		textColor = Theme.colors.muted,
-		align = Enum.TextXAlignment.Left,
-		wrap = true,
-		parent = scroll,
-		zIndex = 22,
-	})
-
-	Theme.label({
-		text = Config.GameName .. "  v" .. Config.Version .. "  -  pity " .. tostring(Config.Roll.PityRolls) .. "  -  1% shiny chance (+25% stats)",
-		size = UDim2.new(1, -18, 0, 34),
-		textSize = 11,
-		transparent = true,
-		textColor = Theme.colors.muted,
-		align = Enum.TextXAlignment.Left,
-		wrap = true,
-		parent = scroll,
-		zIndex = 22,
-	})
-
-	firstButton = musicButton
-
-	-- Keep the switches in sync with the server echo.
-	State.on(function(snapshot)
-		local current = snapshot.settings or {}
-		if musicButton then
-			musicButton.Text = switchText("MUSIC", current.music ~= false)
-			styleSwitch(musicButton, current.music ~= false)
-		end
-		if sfxButton then
-			sfxButton.Text = switchText("SOUND EFFECTS", current.sfx ~= false)
-			styleSwitch(sfxButton, current.sfx ~= false)
-		end
-		if effectsButton then
-			effectsButton.Text = switchText("BATTLE EFFECTS", current.effects ~= false)
-			styleSwitch(effectsButton, current.effects ~= false)
-		end
-		if pityLabel then
-			pityLabel.Text = string.format(
-				"Pity counter: %d / %d rolls. An Epic or better is guaranteed on the next roll when the counter is full.",
-				snapshot.pity or 0,
-				Config.Roll.PityRolls
-			)
-		end
-	end)
-
-	-- Close with the gamepad B button or Escape.
-	local input = game:GetService("UserInputService")
-	input.InputBegan:Connect(function(instance, processed)
-		if processed then
-			return
-		end
-		if Screens.current() ~= "settings" then
-			return
-		end
-		if instance.KeyCode == Enum.KeyCode.ButtonB or instance.KeyCode == Enum.KeyCode.Escape then
-			Screens.close()
-		end
-	end)
-
-	return close
-end
-
-local Panel = {}
-
-function Panel.start()
-	pcall(build)
-	Screens.register("settings", Panel)
+	return refresh
 end
 
 function Panel.open()
-	if not panel then
-		return
+	if Sheet.isOpen() and Sheet.currentName() ~= "settings" then
+		Sheet.close()
 	end
-	panel.Visible = true
-	panel.Parent = Theme.gui()
-	if firstButton then
-		GuiService.SelectedObject = firstButton
-	end
+	Panel.visible = true
+
+	Sheet.open({
+		name = "settings",
+		title = "SETTINGS",
+		onClose = function()
+			Panel.visible = false
+		end,
+		build = function(content, _close, sheet)
+			local scroll = Kit.scroll(content, {
+				name = "SettingsList",
+				size = UDim2.fromScale(1, 1),
+				gap = 12,
+			})
+
+			local refreshers = {
+				toggleRow(scroll, "music", "MUSIC", 1),
+				toggleRow(scroll, "sfx", "SOUND EFFECTS", 2),
+				toggleRow(scroll, "effects", "BATTLE EFFECTS", 3),
+			}
+
+			Kit.text(scroll, {
+				name = "Controls",
+				text = "Drag with the right mouse button, Q/E or the left stick to orbit. Scroll, pinch or R/F to zoom. Tap a green tile to place a tower.",
+				size = UDim2.new(1, 0, 0, 96),
+				order = 4,
+				wrap = true,
+				color = Kit.colors.muted,
+			})
+
+			Kit.text(scroll, {
+				name = "OddsTitle",
+				text = "ROLL ODDS",
+				size = UDim2.new(1, 0, 0, 26),
+				order = 5,
+				color = Kit.colors.gold,
+				textSize = Kit.TEXT_BIG,
+			})
+
+			if raritiesOk and Rarities then
+				local order = 6
+				local ok, odds = pcall(Rarities.odds)
+				if ok and type(odds) == "table" then
+					for _, entry in ipairs(odds) do
+						local row = Kit.make("Frame", {
+							Name = "Odds_" .. tostring(entry.name),
+							Size = UDim2.new(1, 0, 0, 30),
+							BackgroundTransparency = 1,
+							LayoutOrder = order,
+						})
+						row.Parent = scroll
+						Kit.text(row, {
+							text = tostring(entry.name),
+							size = UDim2.new(0.6, 0, 1, 0),
+							color = entry.color or Kit.colors.text,
+						})
+						Kit.text(row, {
+							text = string.format("%.1f%%", entry.weight),
+							size = UDim2.new(0.4, 0, 1, 0),
+							position = UDim2.fromScale(0.6, 0),
+							align = Enum.TextXAlignment.Right,
+						})
+						order = order + 1
+					end
+				end
+			end
+
+			local pityLabel = Kit.text(scroll, {
+				name = "Pity",
+				text = "",
+				size = UDim2.new(1, 0, 0, 64),
+				order = 90,
+				wrap = true,
+				color = Kit.colors.text,
+			})
+
+			Kit.text(scroll, {
+				name = "Version",
+				text = string.format("%s  v%s  ·  pity %d  ·  1%% shiny (+25%% stats)",
+					Config.GameName, Config.Version, Config.Roll.PityRolls),
+				size = UDim2.new(1, 0, 0, 48),
+				order = 91,
+				wrap = true,
+				color = Kit.colors.muted,
+			})
+
+			local function refresh(snapshot)
+				for _, apply in ipairs(refreshers) do
+					apply(snapshot)
+				end
+				pityLabel.Text = string.format(
+					"Pity counter: %d / %d rolls. An Epic or better is guaranteed when the counter is full.",
+					tonumber(snapshot.pity) or 0,
+					Config.Roll.PityRolls
+				)
+			end
+
+			refresh(State.get() or {})
+			local disconnect = State.on(function(snapshot)
+				if Panel.visible then
+					refresh(snapshot)
+				end
+			end)
+			sheet.onClose(function()
+				if disconnect then
+					disconnect()
+				end
+			end)
+		end,
+	})
 end
 
 function Panel.close()
-	if panel then
-		panel.Visible = false
+	if Sheet.currentName() == "settings" then
+		Sheet.close()
 	end
-	GuiService.SelectedObject = nil
+end
+
+function Panel.start()
+	-- Built on first open.
 end
 
 return Panel

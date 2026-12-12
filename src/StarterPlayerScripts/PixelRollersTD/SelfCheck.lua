@@ -141,6 +141,24 @@ function SelfCheck.run()
 		table.insert(missing, "PlayerGui  (missing)")
 	end
 
+	-- Layout audit: every visible element must sit on screen, and no two
+	-- siblings may cover each other. LayoutCheck prints its own PASS/FAIL line.
+	local layoutLoaded, LayoutCheck = pcall(function()
+		return require(script.Parent.UI.LayoutCheck)
+	end)
+	if layoutLoaded and type(LayoutCheck) == "table" and type(LayoutCheck.run) == "function" then
+		local ranOk, layoutOk, problems = pcall(LayoutCheck.run)
+		if not ranOk then
+			table.insert(missing, "layout: check crashed: " .. tostring(layoutOk))
+		elseif not layoutOk then
+			for _, line in ipairs(problems or {}) do
+				table.insert(missing, "layout: " .. tostring(line))
+			end
+		end
+	else
+		table.insert(missing, "PlayerScripts.PixelRollersTD.UI.LayoutCheck  (missing)")
+	end
+
 	if #missing == 0 then
 		print(string.format("[PRTD SelfCheck] PASS: %d paths checked on the client", checked))
 		return true, missing

@@ -261,8 +261,42 @@ local function handler(remoteName, limitKey, callback)
 	end)
 end
 
+-- Every player gets a board on join, so the world is never empty grey. The
+-- board is only geometry: no match, no towers, no wave. A wave still starts
+-- only through startMatch, which also ensures the board exists.
+local function ensureJoinBoard(player)
+	if not player or MapService.current(player) then
+		return
+	end
+	task.spawn(function()
+		for _ = 1, 80 do
+			if DataService.get(player) then
+				break
+			end
+			task.wait(0.25)
+		end
+		local profile = DataService.get(player)
+		if not profile or not player.Parent or MapService.current(player) then
+			return
+		end
+		local board, err = ensureBoard(player, profile.mapId)
+		if board then
+			schedule(player, 0.3)
+		else
+			warn("[PixelRollersTD] could not build the join board: " .. tostring(err))
+		end
+	end)
+end
+
 function RemoteService.init()
 	Net.setup()
+
+	-- Build the default board as soon as a save is loaded, so ground, path,
+	-- spawn and base exist before the first wave and before any menu opens.
+	game:GetService("Players").PlayerAdded:Connect(ensureJoinBoard)
+	for _, existing in ipairs(game:GetService("Players"):GetPlayers()) do
+		ensureJoinBoard(existing)
+	end
 
 	-- ------------------------------------------------------------- rolling --
 	handler(Config.Remotes.Roll, "Roll", function(player, count)

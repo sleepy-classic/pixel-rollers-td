@@ -101,11 +101,16 @@ StarterPlayer
         ├── Main         (LocalScript) entry point, camera, module start-up
         ├── State        client-side snapshot store
         ├── Effects      screen shake, damage numbers, pixel particles
+        ├── SelfCheck    path + layout check, prints PASS or the missing list
         └── UI
-            ├── Theme, Screens, Notify, Hud, Settings
+            ├── Kit, Sheet            phone-first widgets and the sheet host
+            ├── Theme, Screens        legacy helpers: gui, tower art, screen list
+            ├── Hud, Notify            top strip, tower dock, START, toasts
+            ├── MapSheet, MenuSheet, Tutorial
             ├── Placement, TowerPanel
             ├── RollScreen, Collection, Loadout
-            └── Shop, Quests, Achievements, Leaderboard, Daily
+            ├── Shop, Quests, Achievements, Leaderboard, Daily, Settings
+            └── LayoutCheck           overlap and off-screen audit
 ```
 
 `default.project.json` maps the tree: `src/ReplicatedStorage/PixelRollersTD` ->
@@ -184,7 +189,10 @@ Automated (run here, no Roblox needed):
 - [x] Built place check — 43 scripts, every one inside a service, and every built `Source` matches
       its `.lua` file byte for byte (489,946 bytes of Luau). Workspace, Lighting, ReplicatedStorage,
       ServerScriptService, ServerStorage, StarterPlayer and StarterGui are all present.
-- [x] `luau-compile` passes on all 43 source files (checked before the Rojo switch).
+- [x] `luau-compile` passes on all 51 source files.
+- [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 260 / 289 / 346
+      parts with a `Ground` slab, `SpawnLintel`, `BaseCrystal`, 139-162 tagged build pads and
+      9-14 waypoints. Exit 0. Run it with `lune run tools/maptest.lua`.
 - [x] Data test harness (stubbed engine): 24 towers with 3 upgrades and all 20 abilities, rarity
       spread, odds sum to 100, 13 enemies with 4 bosses, `Waves.Build(1..60)` valid with boss
       waves at 10/20/30/40 and endless after 40, 3 maps with equal-width grids and axis-aligned
@@ -197,7 +205,11 @@ In Studio, please check (I could not run Studio here, so these are unverified):
 - [ ] The place opens without "Place Content Corrupted". (The file is now Rojo output, not
       hand-written XML, but I could not open Studio here to confirm.)
 - [ ] Server output shows the ready line; no red errors on join.
-- [ ] HUD: coins, gems, level/XP bar, pity, wave, hearts appear.
+- [ ] The map picker sheet shows three big cards, and PLAY builds that map before the wave.
+- [ ] HUD shows only: coins, gems, wave, hearts on top; five tower cards, START WAVE and the
+      round MENU button below. Nothing else during a wave.
+- [ ] Every panel opens as a full-height sheet and closes with the big X.
+- [ ] `[PRTD Layout] PASS` in the client output (LayoutCheck: no overlaps, nothing off screen).
 - [ ] ROLL: x1 and x10 spend coins, the reels spin, cards show rarity glow, NEW and star tags
       are right, Legendary+ shakes the screen and plays a sound.
 - [ ] Pity: after 49 non-Epic rolls the next roll is Epic or better.
@@ -232,6 +244,10 @@ In Studio, please check (I could not run Studio here, so these are unverified):
 - Sound effects use Roblox's built-in `rbxasset://sounds/*` files, so nothing must be uploaded.
   Swap them for your own ids in `src/StarterPlayerScripts/PixelRollersTD/Effects.lua` and
   `UI/RollScreen.lua` when you have them.
+- The client UI is phone-first: one screen at a time, text 18 px and up, buttons 56 px and up,
+  safe areas from the ScreenGui inset, and `Kit.mosaic` pixel art instead of uploaded images.
+- The board for a player is built when their save loads, so ground, path, spawn and base exist
+  before the first wave and before any menu opens.
 - The leaderboard starts empty; it fills from real waves cleared.
 - `SelfCheck` is read only. It lists a path as missing when an instance or a `require` target does
   not exist, which is the class of bug that leaves a game looking broken on first join.
