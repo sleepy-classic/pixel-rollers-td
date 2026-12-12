@@ -430,12 +430,24 @@ local function applyMapTheme()
 		end
 	end
 	local ok, err = pcall(function()
-		if mapData and mapData.theme then
-			local theme = mapData.theme
+		local theme = mapData and mapData.theme
+		local mood = theme and theme.mood
+		if theme and mood then
+			-- Each map carries its own mood: light, fog and air. Local only, so
+			-- one player's map never changes another player's sky.
+			Lighting.Brightness = 2
+			Lighting.ClockTime = mood.clock or 14.5
 			Lighting.FogColor = theme.fog or theme.sky or Lighting.FogColor
-			Lighting.FogEnd = 900
-			Lighting.FogStart = 220
-			Lighting.OutdoorAmbient = (theme.sky or Color3.fromRGB(120, 130, 160)):Lerp(Color3.new(1, 1, 1), 0.55)
+			Lighting.FogStart = mood.fogStart or 220
+			Lighting.FogEnd = mood.fogEnd or 900
+			Lighting.Ambient = mood.ambient or Lighting.Ambient
+			Lighting.OutdoorAmbient = mood.outdoorAmbient or Lighting.OutdoorAmbient
+			local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+			if atmosphere then
+				atmosphere.Color = mood.atmosphereColor or atmosphere.Color
+				atmosphere.Density = mood.atmosphereDensity or atmosphere.Density
+				atmosphere.Haze = mood.atmosphereHaze or atmosphere.Haze
+			end
 		else
 			Lighting.FogEnd = 4000
 			Lighting.FogStart = 600

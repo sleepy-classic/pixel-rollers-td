@@ -195,7 +195,8 @@ end
 -- Preview geometry
 --------------------------------------------------------------------------------
 
--- Build a small voxel tower out of flat-coloured parts. No meshes, no images.
+-- The ghost mirrors the real tower: ringed pad, footing, body, head or barrel
+-- and a glowing accent. Translucent, and a few parts only.
 local function buildPreviewParts(tower)
 	local model = Instance.new("Model")
 	model.Name = "TowerPreview"
@@ -203,16 +204,16 @@ local function buildPreviewParts(tower)
 	local baseColor = tower.colors and tower.colors.base or PALETTE.blue
 	local accentColor = tower.colors and tower.colors.accent or PALETTE.gold
 
-	local function part(size, offset, color, material, shape)
+	local function part(size, offset, color, material, shape, rotation)
 		local piece = Instance.new("Part")
 		piece.Size = size
-		piece.CFrame = CFrame.new(offset)
+		piece.CFrame = CFrame.new(offset) * (rotation or CFrame.identity)
 		piece.Anchored = true
 		piece.CanCollide = false
 		piece.CanQuery = false
 		piece.CanTouch = false
 		piece.CastShadow = false
-		piece.Material = material or Enum.Material.SmoothPlastic
+		piece.Material = material or Enum.Material.Slate
 		piece.Color = color
 		piece.Transparency = 0.45
 		piece.Shape = shape or Enum.PartType.Block
@@ -220,33 +221,97 @@ local function buildPreviewParts(tower)
 		return piece
 	end
 
-	-- Footprint plate so the player can read which cell is occupied.
-	part(Vector3.new(6.4, 0.4, 6.4), Vector3.new(0, 0.2, 0), accentColor, Enum.Material.Neon)
+	-- Footprint ring and footing, so the ghost reads as the real tower.
+	part(
+		Vector3.new(0.12, 7.2, 7.2),
+		Vector3.new(0, 0.12, 0),
+		accentColor,
+		Enum.Material.Neon,
+		Enum.PartType.Cylinder,
+		CFrame.Angles(0, 0, math.rad(90))
+	)
+	part(Vector3.new(6.4, 0.8, 6.4), Vector3.new(0, 0.4, 0), baseColor, Enum.Material.Concrete)
 
+	local darkTrim = baseColor:Lerp(PALETTE.ink, 0.35)
 	local shape = tower.shape or "cube"
 	if shape == "tall" then
-		part(Vector3.new(2.6, 6, 2.6), Vector3.new(0, 3.4, 0), baseColor)
-		part(Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 6.9, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(2.8, 7, 2.8), Vector3.new(0, 4.6, 0), baseColor)
+		part(Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 9.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(0.6, 0.6, 3.4), Vector3.new(0, 9.0, -2.0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(1.2, 0.8, 1.2), Vector3.new(0, 9.8, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "twin" then
-		part(Vector3.new(1.8, 3.6, 1.8), Vector3.new(-1.5, 2.2, 0), baseColor)
-		part(Vector3.new(1.8, 3.6, 1.8), Vector3.new(1.5, 2.2, 0), baseColor)
-		part(Vector3.new(3.6, 0.8, 1), Vector3.new(0, 4.2, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(2, 4.6, 2), Vector3.new(-1.8, 3.3, 0), baseColor)
+		part(Vector3.new(2, 4.6, 2), Vector3.new(1.8, 3.3, 0), baseColor)
+		part(Vector3.new(4.2, 0.8, 2.4), Vector3.new(0, 6.7, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(4.6, 0.4, 2.6), Vector3.new(0, 7.2, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "ring" then
-		part(Vector3.new(3, 1, 3), Vector3.new(0, 0.9, 0), baseColor)
-		part(Vector3.new(4.4, 0.6, 4.4), Vector3.new(0, 2.2, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(2.8, 3.4, 2.8), Vector3.new(0, 2.5, 0), baseColor)
+		for index = 1, 6 do
+			local angle = (index / 6) * math.pi * 2
+			part(
+				Vector3.new(1, 1, 1),
+				Vector3.new(math.cos(angle) * 2.6, 3.3, math.sin(angle) * 2.6),
+				accentColor,
+				Enum.Material.Neon
+			)
+		end
+		part(Vector3.new(1.4, 0.6, 1.4), Vector3.new(0, 5.3, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "spike" then
-		part(Vector3.new(2.2, 4, 2.2), Vector3.new(0, 2.4, 0), baseColor)
-		part(Vector3.new(1, 2.4, 1), Vector3.new(0, 5.6, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
+		part(Vector3.new(2.6, 2, 2.6), Vector3.new(0, 4.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(1.2, 2.6, 1.2), Vector3.new(0, 7.4, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "orb" then
-		part(Vector3.new(3.2, 3.2, 3.2), Vector3.new(0, 2.2, 0), baseColor, nil, Enum.PartType.Ball)
-		part(Vector3.new(1.1, 1.1, 1.1), Vector3.new(0, 4.4, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
+		part(Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
+		part(Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
 	else -- cube
-		part(Vector3.new(3.4, 3, 3.4), Vector3.new(0, 1.9, 0), baseColor)
-		part(Vector3.new(1.4, 1.4, 1.4), Vector3.new(0, 4, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
+		part(Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(0.8, 0.8, 3.2), Vector3.new(0, 5.0, -1.9), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 6.0, 0), accentColor, Enum.Material.Neon)
 	end
 
 	model.Parent = Workspace
 	return model
+end
+
+-- A thin ring at the tower's reach. It exists only while a tower is selected
+-- for placement, and it is destroyed with the ghost, so it never stays behind.
+local reachRing = nil
+
+local function destroyReachRing()
+	if reachRing then
+		reachRing:Destroy()
+		reachRing = nil
+	end
+end
+
+local function showReachRing(tower, top)
+	if not tower or not top then
+		destroyReachRing()
+		return nil
+	end
+	local range = tonumber(tower.range) or 14
+	local diameter = math.max(6, range * 2)
+	local ring = reachRing
+	if not ring or not ring.Parent then
+		ring = Instance.new("Part")
+		ring.Name = "PRTD_ReachRing"
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Material = Enum.Material.Neon
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Transparency = 0.65
+		ring.Parent = Workspace
+		reachRing = ring
+	end
+	ring.Size = Vector3.new(0.18, diameter, diameter)
+	ring.Color = (tower.colors and tower.colors.accent) or PALETTE.gold
+	ring.CFrame = CFrame.new(top + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	return ring
 end
 
 local function destroyPreview()
@@ -258,6 +323,7 @@ local function destroyPreview()
 		highlightPart:Destroy()
 		highlightPart = nil
 	end
+	destroyReachRing()
 end
 
 local function ensureHighlight()
@@ -301,6 +367,7 @@ local function showOnCell(cell)
 		previewModel = buildPreviewParts(tower)
 	end
 	previewModel:PivotTo(CFrame.new(top))
+	showReachRing(tower, top)
 
 	local free = cellIsFree(cell, occupiedKeys())
 	local affordable = canAfford(tower)
@@ -314,8 +381,14 @@ local function showOnCell(cell)
 	for _, piece in ipairs(previewModel:GetDescendants()) do
 		if piece:IsA("BasePart") then
 			-- Keep accents readable, only shift base parts toward the validity tint.
+			-- The untinted colour is stored once, so repeated moves do not fade it.
 			if piece.Material ~= Enum.Material.Neon then
-				piece.Color = color:Lerp(piece.Color, 0.35)
+				local original = piece:GetAttribute("PreviewColor")
+				if typeof(original) ~= "Color3" then
+					original = piece.Color
+					piece:SetAttribute("PreviewColor", original)
+				end
+				piece.Color = color:Lerp(original, 0.35)
 			end
 		end
 	end
@@ -359,6 +432,9 @@ local function cellAtScreenPoint(position)
 	end
 	if highlightPart then
 		table.insert(exclude, highlightPart)
+	end
+	if reachRing then
+		table.insert(exclude, reachRing)
 	end
 	params.FilterDescendantsInstances = exclude
 

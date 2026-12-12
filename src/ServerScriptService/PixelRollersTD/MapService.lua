@@ -45,6 +45,54 @@ local SLOT_ORIGIN = Vector3.new(-720, 0, -720)
 local CELL_TAG = "TDBuildCell"
 local MAP_FOLDER_NAME = "PixelRollersTD_Maps"
 
+-- One material set per map style. Every map part gets a real material: no map
+-- part falls back to a flat SmoothPlastic colour.
+local STYLE_MATERIALS = {
+	neon = {
+		ground = Enum.Material.Slate,
+		groundAlt = Enum.Material.Slate,
+		path = Enum.Material.Cobblestone,
+		pad = Enum.Material.Concrete,
+		base = Enum.Material.Metal,
+		tree = Enum.Material.Metal,
+		canopy = Enum.Material.Metal,
+		rock = Enum.Material.Slate,
+		pillar = Enum.Material.Concrete,
+		border = Enum.Material.Metal,
+		lampPole = Enum.Material.Metal,
+	},
+	candy = {
+		ground = Enum.Material.Slate,
+		groundAlt = Enum.Material.Slate,
+		path = Enum.Material.Cobblestone,
+		pad = Enum.Material.Concrete,
+		base = Enum.Material.Metal,
+		tree = Enum.Material.Wood,
+		canopy = Enum.Material.Grass,
+		rock = Enum.Material.Ground,
+		pillar = Enum.Material.Concrete,
+		border = Enum.Material.Metal,
+		lampPole = Enum.Material.Metal,
+	},
+	volcano = {
+		ground = Enum.Material.Slate,
+		groundAlt = Enum.Material.Basalt,
+		path = Enum.Material.Cobblestone,
+		pad = Enum.Material.Concrete,
+		base = Enum.Material.Metal,
+		tree = Enum.Material.Wood,
+		canopy = Enum.Material.Grass,
+		rock = Enum.Material.Basalt,
+		pillar = Enum.Material.Concrete,
+		border = Enum.Material.Metal,
+		lampPole = Enum.Material.Metal,
+	},
+}
+
+local function materialsFor(style)
+	return STYLE_MATERIALS[style] or STYLE_MATERIALS.neon
+end
+
 local activeMaps = {}     -- [Player] = mapInstance
 local slotOwner = {}      -- [slotIndex] = Player
 local playerSlot = {}     -- [Player] = slotIndex
@@ -69,7 +117,7 @@ local function makePart(parent, properties)
 	part.CanQuery = true
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = Enum.Material.Slate
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	for key, value in pairs(properties) do
@@ -124,7 +172,7 @@ end
 -- ----------------------------------------------------------- map geometry --
 -- Ground: one slab plus a coarse checker pattern (8 x 8 tiles, merged from
 -- blocks of cells) so the map has a pixel texture without hundreds of parts.
-local function buildGround(folder, map, origin)
+local function buildGround(folder, map, origin, mats)
 	local size = map.width * map.cellSize
 	local centre = Vector3.new(origin.X + size / 2, GROUND_Y - 0.5, origin.Z + size / 2)
 
@@ -133,7 +181,7 @@ local function buildGround(folder, map, origin)
 		Size = Vector3.new(size, 1, size),
 		CFrame = CFrame.new(centre),
 		Color = map.theme.ground,
-		Material = Enum.Material.Slate,
+		Material = mats.ground,
 		CanCollide = true,
 		CastShadow = true,
 	})
@@ -154,7 +202,7 @@ local function buildGround(folder, map, origin)
 					Size = Vector3.new(blockSize - 0.4, 0.1, blockSize - 0.4),
 					CFrame = CFrame.new(position),
 					Color = map.theme.groundAlt,
-					Material = Enum.Material.Slate,
+					Material = mats.groundAlt,
 				})
 			end
 		end
@@ -163,7 +211,7 @@ end
 
 -- Path tiles follow the authored path cells. Every fourth tile glows so the
 -- route reads at a glance from the top-down camera.
-local function buildPath(folder, map, origin)
+local function buildPath(folder, map, origin, mats)
 	local index = 0
 	for _, cell in ipairs(map.pathCells) do
 		index = index + 1
@@ -179,14 +227,14 @@ local function buildPath(folder, map, origin)
 			Size = Vector3.new(map.cellSize - 0.5, 0.16, map.cellSize - 0.5),
 			CFrame = CFrame.new(position),
 			Color = glow and map.theme.pathGlow or map.theme.path,
-			Material = glow and Enum.Material.Neon or Enum.Material.SmoothPlastic,
+			Material = glow and Enum.Material.Neon or mats.path,
 			Transparency = glow and 0.25 or 0,
 		})
 	end
 end
 
 -- Build pads: a raised plate per buildable cell, tagged for client raycasts.
-local function buildPads(folder, map, origin)
+local function buildPads(folder, map, origin, mats)
 	local cells = {}
 	for z = 1, map.height do
 		local row = map.grid[z]
@@ -202,7 +250,18 @@ local function buildPads(folder, map, origin)
 					Size = Vector3.new(map.cellSize - 1.6, 0.4, map.cellSize - 1.6),
 					CFrame = CFrame.new(position),
 					Color = lift(map.theme.pad, 0.08),
-					Material = Enum.Material.SmoothPlastic,
+					Material = mats.pad,
+					Reflectance = 0.02,
+				})
+				-- A thin neon rim around the plate reads as a buildable cell from
+				-- the top-down camera without a second UI layer.
+				makePart(folder, {
+					Name = "PadRim",
+					Size = Vector3.new(map.cellSize - 0.7, 0.12, map.cellSize - 0.7),
+					CFrame = CFrame.new(position + Vector3.new(0, -0.06, 0)),
+					Color = map.theme.accent,
+					Material = Enum.Material.Neon,
+					Transparency = 0.45,
 				})
 				pad:SetAttribute("CellKey", x .. ":" .. z)
 				CollectionService:AddTag(pad, CELL_TAG)
@@ -213,7 +272,7 @@ local function buildPads(folder, map, origin)
 	return cells
 end
 
-local function buildDecor(folder, map, origin)
+local function buildDecor(folder, map, origin, mats)
 	for _, entry in ipairs(map.decor) do
 		local height = entry.size.Y
 		local position = Vector3.new(
@@ -221,13 +280,25 @@ local function buildDecor(folder, map, origin)
 			GROUND_Y + height / 2,
 			origin.Z + (entry.cellZ - 0.5) * map.cellSize
 		)
+		local material = mats.rock
+		local reflectance = 0
+		if entry.kind == "tree" then
+			material = mats.tree
+		elseif entry.kind == "crystal" then
+			material = Enum.Material.Glass
+			reflectance = 0.08
+		elseif entry.kind == "pillar" then
+			material = mats.pillar
+		end
 		local part = makePart(folder, {
 			Name = "Decor_" .. entry.kind,
 			Size = entry.size,
 			CFrame = CFrame.new(position),
 			Color = entry.color,
-			Material = entry.kind == "crystal" and Enum.Material.Neon or Enum.Material.Slate,
+			Material = material,
+			Reflectance = reflectance,
 			Transparency = entry.kind == "crystal" and 0.15 or 0,
+			CastShadow = entry.kind ~= "crystal",
 		})
 		if entry.kind == "tree" then
 			-- A chunky pixel canopy on top of a trunk reads better than a cone.
@@ -236,16 +307,25 @@ local function buildDecor(folder, map, origin)
 				Size = Vector3.new(entry.size.X + 2, 3, entry.size.Z + 2),
 				CFrame = CFrame.new(position + Vector3.new(0, height / 2 + 1, 0)),
 				Color = entry.color,
-				Material = Enum.Material.Slate,
+				Material = mats.canopy,
+				CastShadow = true,
 			})
 		elseif entry.kind == "crystal" then
 			part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(45), 0)
+		elseif entry.kind == "pillar" then
+			makePart(folder, {
+				Name = "Decor_pillar_cap",
+				Size = Vector3.new(entry.size.X + 1, 0.6, entry.size.Z + 1),
+				CFrame = CFrame.new(position + Vector3.new(0, height / 2 + 0.3, 0)),
+				Color = map.theme.accent,
+				Material = mats.border,
+			})
 		end
 	end
 end
 
 -- Spawn gate at the approach point and the base crystal at the end.
-local function buildLandmarks(folder, map, waypoints)
+local function buildLandmarks(folder, map, waypoints, mats)
 	local start = waypoints[1]
 	local accent = map.theme.accent
 
@@ -285,6 +365,16 @@ local function buildLandmarks(folder, map, waypoints)
 
 	-- Base crystal: a floating neon diamond with a point light and a label.
 	local base = waypoints[#waypoints]
+	-- Metal base plate under the crystal: the visible "home" of the map.
+	makePart(folder, {
+		Name = "BasePlate",
+		Size = Vector3.new(12, 0.6, 12),
+		CFrame = CFrame.new(base + Vector3.new(0, 0.3, 0)),
+		Color = map.theme.pillar,
+		Material = mats.base,
+		Reflectance = 0.15,
+		CastShadow = true,
+	})
 	local crystal = makePart(folder, {
 		Name = "BaseCrystal",
 		Size = Vector3.new(6, 8, 6),
@@ -318,6 +408,134 @@ local function buildLandmarks(folder, map, waypoints)
 	baseText.Parent = baseLabel
 
 	return crystal
+end
+
+-- Lamps along the path: one every eighth cell, set to the side of the
+-- walking line so nothing stands in the enemy lane. Hard cap of 12 lamps and
+-- 12 PointLights per map keeps the phone scene cheap.
+local LAMP_STEP = 8
+local LAMP_LIMIT = 12
+
+local function buildLamps(folder, map, origin, mats)
+	local placed = 0
+	for index = 1, #map.pathCells, LAMP_STEP do
+		if placed >= LAMP_LIMIT then
+			break
+		end
+		local cell = map.pathCells[index]
+		if cell then
+			local previous = map.pathCells[index - 1]
+			local following = map.pathCells[index + 1]
+			local dx, dz = 0, 0
+			if previous then
+				dx, dz = cell[1] - previous[1], cell[2] - previous[2]
+			end
+			if dx == 0 and dz == 0 and following then
+				dx, dz = following[1] - cell[1], following[2] - cell[2]
+			end
+			if dx ~= 0 or dz ~= 0 then
+				local side = (placed % 2 == 0) and 1 or -1
+				local base = Vector3.new(
+					origin.X + (cell[1] - 0.5) * map.cellSize - dz * side * 3.4,
+					GROUND_Y,
+					origin.Z + (cell[2] - 0.5) * map.cellSize + dx * side * 3.4
+				)
+				placed = placed + 1
+				makePart(folder, {
+					Name = "LampBase",
+					Size = Vector3.new(1.6, 0.6, 1.6),
+					CFrame = CFrame.new(base + Vector3.new(0, 0.3, 0)),
+					Color = map.theme.pillar,
+					Material = mats.pad,
+				})
+				makePart(folder, {
+					Name = "LampPole",
+					Size = Vector3.new(0.4, 6.2, 0.4),
+					CFrame = CFrame.new(base + Vector3.new(0, 3.4, 0)),
+					Color = map.theme.pillar,
+					Material = mats.lampPole,
+					CastShadow = true,
+				})
+				local head = makePart(folder, {
+					Name = "LampHead",
+					Size = Vector3.new(1.2, 1.2, 1.2),
+					CFrame = CFrame.new(base + Vector3.new(0, 6.8, 0)),
+					Color = map.theme.accent,
+					Material = Enum.Material.Neon,
+				})
+				local light = Instance.new("PointLight")
+				light.Brightness = 2
+				light.Range = 24
+				light.Color = map.theme.accent
+				light.Parent = head
+			end
+		end
+	end
+	return placed
+end
+
+-- A visible rim around the 26 x 26 grid: four slabs plus neon corner posts.
+-- It sits outside the playable cells and is never tagged as a build cell.
+local function buildBorder(folder, map, origin, mats)
+	local span = map.width * map.cellSize
+	local centreX = origin.X + span / 2
+	local centreZ = origin.Z + span / 2
+	local height = 2.4
+	local thickness = 3
+
+	makePart(folder, {
+		Name = "BorderNorth",
+		Size = Vector3.new(span + thickness * 2, height, thickness),
+		CFrame = CFrame.new(centreX, GROUND_Y + height / 2, origin.Z - thickness / 2),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+	makePart(folder, {
+		Name = "BorderSouth",
+		Size = Vector3.new(span + thickness * 2, height, thickness),
+		CFrame = CFrame.new(centreX, GROUND_Y + height / 2, origin.Z + span + thickness / 2),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+	makePart(folder, {
+		Name = "BorderWest",
+		Size = Vector3.new(thickness, height, span),
+		CFrame = CFrame.new(origin.X - thickness / 2, GROUND_Y + height / 2, centreZ),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+	makePart(folder, {
+		Name = "BorderEast",
+		Size = Vector3.new(thickness, height, span),
+		CFrame = CFrame.new(origin.X + span + thickness / 2, GROUND_Y + height / 2, centreZ),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+
+	local corners = {
+		{ -1, -1 },
+		{ 1, -1 },
+		{ -1, 1 },
+		{ 1, 1 },
+	}
+	for _, corner in ipairs(corners) do
+		makePart(folder, {
+			Name = "BorderPost",
+			Size = Vector3.new(3, 8, 3),
+			CFrame = CFrame.new(
+				centreX + corner[1] * (span / 2 + thickness / 2),
+				GROUND_Y + 4,
+				centreZ + corner[2] * (span / 2 + thickness / 2)
+			),
+			Color = map.theme.accent,
+			Material = Enum.Material.Neon,
+			Transparency = 0.1,
+		})
+	end
 end
 
 -- -------------------------------------------------------------- animation --
@@ -423,10 +641,13 @@ function MapService.buildFor(player, mapId)
 	folder:SetAttribute("OwnerUserId", player.UserId)
 	folder.Parent = mapsRoot()
 
-	buildGround(folder, map, origin)
-	buildPath(folder, map, origin)
-	local cells = buildPads(folder, map, origin)
-	buildDecor(folder, map, origin)
+	local mats = materialsFor(map.style)
+	buildGround(folder, map, origin, mats)
+	buildPath(folder, map, origin, mats)
+	local cells = buildPads(folder, map, origin, mats)
+	buildDecor(folder, map, origin, mats)
+	buildLamps(folder, map, origin, mats)
+	buildBorder(folder, map, origin, mats)
 
 	-- Translate the authored waypoints to this player's slot.
 	local waypoints = {}
@@ -434,7 +655,7 @@ function MapService.buildFor(player, mapId)
 		table.insert(waypoints, point + Vector3.new(offset.X, 0, offset.Z))
 	end
 
-	local crystal = buildLandmarks(folder, map, waypoints)
+	local crystal = buildLandmarks(folder, map, waypoints, mats)
 	if crystal then
 		-- A BasePart marker the client camera can look at.
 		crystal:SetAttribute("MapOwner", player.UserId)

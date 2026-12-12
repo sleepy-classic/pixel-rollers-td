@@ -9,6 +9,7 @@
 	works without fighting the camera controller.
 ]]
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -228,6 +229,105 @@ local function hitFlash(worldPosition, color)
 	Debris:AddItem(flash, 0.35)
 end
 
+-- ------------------------------------------------------------ death pieces --
+-- A kill makes a few pooled pieces fly out and fade in under 0.3 s. A wave
+-- clear can remove many enemies at once, so the burst is capped per quarter
+-- second: a phone never draws hundreds of pieces.
+local deathWindowStart = 0
+local deathWindowCount = 0
+
+local function deathBurst(worldPosition, color, boss)
+	if not enabled then
+		return
+	end
+	local now = os.clock()
+	if now - deathWindowStart > 0.25 then
+		deathWindowStart = now
+		deathWindowCount = 0
+	end
+	deathWindowCount = deathWindowCount + 1
+	if deathWindowCount > 12 then
+		return
+	end
+
+	if #particlePool == 0 then
+		for _ = 1, PARTICLE_POOL do
+			table.insert(particlePool, newParticle())
+		end
+	end
+
+	local pieces = boss and 10 or 6
+	local tint = color or Theme.colors.white
+	for piece = 1, pieces do
+		particleIndex = particleIndex % #particlePool + 1
+		local part = particlePool[particleIndex]
+		if part and part.Parent then
+			part.Size = Vector3.new(0.65, 0.65, 0.65)
+			part.Color = tint
+			part.Material = Enum.Material.Neon
+			part.Transparency = 0
+			part.Position = worldPosition
+
+			local angle = (piece / pieces) * math.pi * 2 + math.random() * 0.6
+			local spread = 2.2 + math.random() * 2.2
+			local direction = Vector3.new(math.cos(angle) * spread, 2 + math.random() * 2, math.sin(angle) * spread)
+			TweenService:Create(
+				part,
+				TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					Position = worldPosition + direction,
+					Transparency = 1,
+					Size = Vector3.new(0.18, 0.18, 0.18),
+				}
+			):Play()
+		end
+	end
+end
+
+-- --------------------------------------------------------------- screen flash --
+-- A red wash over the screen when the base takes a hit. Its own ScreenGui, so it
+-- never joins the HUD layout, and it is gone in 0.3 s.
+function Effects.screenFlash(color)
+	if not enabled then
+		return
+	end
+	local player = Players.LocalPlayer
+	if not player then
+		return
+	end
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return
+	end
+	local ok = pcall(function()
+		local layer = Instance.new("ScreenGui")
+		layer.Name = "PRTD_HitFlash"
+		layer.IgnoreGuiInset = true
+		layer.ResetOnSpawn = false
+		layer.DisplayOrder = 200
+
+		local frame = Instance.new("Frame")
+		frame.Name = "Flash"
+		frame.Size = UDim2.fromScale(1, 1)
+		frame.BackgroundColor3 = color or Color3.fromRGB(255, 60, 60)
+		frame.BackgroundTransparency = 0.55
+		frame.BorderSizePixel = 0
+		frame.Active = false
+		frame.Parent = layer
+		layer.Parent = playerGui
+
+		TweenService:Create(
+			frame,
+			TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 1 }
+		):Play()
+		Debris:AddItem(layer, 0.32)
+	end)
+	if not ok then
+		return
+	end
+end
+
 -- -------------------------------------------------------------- camera shake --
 -- Adds a temporary random offset. Main.client.lua applies it while it owns the
 -- Scriptable camera, so the shake never fights the camera controller.
@@ -331,11 +431,31 @@ function Effects.start()
 			Effects.shake(power)
 		end)
 	end
+
+	-- Deaths arrive on the wave event channel the server already owns, so no
+	-- remote was added.
+	local waveOk, waveRemote = pcall(function()
+		return Net.event(Config.Remotes.WaveEvent)
+	end)
+	if waveOk and waveRemote then
+		waveRemote.OnClientEvent:Connect(function(payload)
+			if type(payload) ~= "table" or payload.kind ~= "death" then
+				return
+			end
+			local position = payload.pos
+			if typeof(position) ~= "Vector3" then
+				return
+			end
+			local color = typeof(payload.color) == "Color3" and payload.color or nil
+			deathBurst(position + Vector3.new(0, 1, 0), color, payload.boss == true)
+		end)
+	end
 end
 
 -- Exposed for other client modules that want the same look.
 Effects.damageNumber = damageNumber
 Effects.burst = burst
 Effects.hitFlash = hitFlash
+Effects.deathBurst = deathBurst
 
 return Effects

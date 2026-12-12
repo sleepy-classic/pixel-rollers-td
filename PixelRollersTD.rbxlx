@@ -7,10 +7,10 @@
         <G>0.235</G>
         <B>0.278</B>
       </Color3>
-      <float name="Brightness">2.4</float>
+      <float name="Brightness">2</float>
       <float name="EnvironmentDiffuseScale">0.45</float>
       <float name="EnvironmentSpecularScale">0.6</float>
-      <float name="ExposureCompensation">0.1</float>
+      <float name="ExposureCompensation">0.15</float>
       <Color3 name="FogColor">
         <R>0.749</R>
         <G>0.784</G>
@@ -24,9 +24,9 @@
         <G>0.376</G>
         <B>0.451</B>
       </Color3>
-      <float name="ShadowSoftness">0.15</float>
+      <float name="ShadowSoftness">0.35</float>
       <token name="Technology">4</token>
-      <string name="TimeOfDay">15:30:00</string>
+      <string name="TimeOfDay">14:30:00</string>
     </Properties>
     <Item class="Atmosphere" referent="1">
       <Properties>
@@ -41,9 +41,9 @@
           <G>0.439</G>
           <B>0.49</B>
         </Color3>
-        <float name="Density">0.3</float>
+        <float name="Density">0.35</float>
         <float name="Glare">0</float>
-        <float name="Haze">0</float>
+        <float name="Haze">1.2</float>
         <float name="Offset">0.25</float>
       </Properties>
     </Item>
@@ -51,12 +51,26 @@
       <Properties>
         <string name="Name">BloomEffect</string>
         <bool name="Enabled">true</bool>
-        <float name="Intensity">1</float>
-        <float name="Size">24</float>
-        <float name="Threshold">2</float>
+        <float name="Intensity">0.5</float>
+        <float name="Size">20</float>
+        <float name="Threshold">1.1</float>
       </Properties>
     </Item>
-    <Item class="Sky" referent="3">
+    <Item class="ColorCorrectionEffect" referent="3">
+      <Properties>
+        <string name="Name">ColorCorrectionEffect</string>
+        <float name="Brightness">0</float>
+        <float name="Contrast">0.05</float>
+        <bool name="Enabled">true</bool>
+        <float name="Saturation">0.1</float>
+        <Color3 name="TintColor">
+          <R>1</R>
+          <G>1</G>
+          <B>1</B>
+        </Color3>
+      </Properties>
+    </Item>
+    <Item class="Sky" referent="4">
       <Properties>
         <string name="Name">Sky</string>
         <bool name="CelestialBodiesShown">true</bool>
@@ -89,7 +103,7 @@
         </Content>
       </Properties>
     </Item>
-    <Item class="SunRaysEffect" referent="4">
+    <Item class="SunRaysEffect" referent="5">
       <Properties>
         <string name="Name">SunRaysEffect</string>
         <bool name="Enabled">true</bool>
@@ -98,15 +112,15 @@
       </Properties>
     </Item>
   </Item>
-  <Item class="ReplicatedStorage" referent="5">
+  <Item class="ReplicatedStorage" referent="6">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="6">
+    <Item class="Folder" referent="7">
       <Properties>
         <string name="Name">PixelRollersTD</string>
       </Properties>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--[[
@@ -297,7 +311,7 @@ return Config
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">Enemies</string>
           <string name="Source"><![CDATA[--[[
@@ -599,7 +613,7 @@ return Enemies
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Maps</string>
           <string name="Source"><![CDATA[--[[
@@ -894,6 +908,17 @@ Maps.list = {
 			sky = Color3.fromRGB(14, 18, 40),
 			fog = Color3.fromRGB(20, 34, 62),
 			tree = Color3.fromRGB(40, 90, 96),
+			-- Dusk purple with a low fog bank: the neon map reads at night.
+			mood = {
+				ambient = Color3.fromRGB(52, 48, 78),
+				outdoorAmbient = Color3.fromRGB(104, 92, 140),
+				clock = 18.2,
+				fogStart = 160,
+				fogEnd = 760,
+				atmosphereColor = Color3.fromRGB(104, 84, 138),
+				atmosphereDensity = 0.38,
+				atmosphereHaze = 1.4,
+			},
 		},
 	}),
 
@@ -923,6 +948,17 @@ Maps.list = {
 			sky = Color3.fromRGB(60, 32, 70),
 			fog = Color3.fromRGB(120, 74, 120),
 			tree = Color3.fromRGB(120, 220, 170),
+			-- Bright daylight, thin haze, sugar-bright ambient.
+			mood = {
+				ambient = Color3.fromRGB(120, 110, 120),
+				outdoorAmbient = Color3.fromRGB(210, 200, 210),
+				clock = 13.5,
+				fogStart = 600,
+				fogEnd = 2600,
+				atmosphereColor = Color3.fromRGB(255, 232, 246),
+				atmosphereDensity = 0.22,
+				atmosphereHaze = 0.4,
+			},
 		},
 	}),
 
@@ -953,6 +989,17 @@ Maps.list = {
 			sky = Color3.fromRGB(36, 14, 14),
 			fog = Color3.fromRGB(80, 30, 20),
 			tree = Color3.fromRGB(120, 70, 40),
+			-- Dark red with heavy haze: the caldera swallows the light.
+			mood = {
+				ambient = Color3.fromRGB(52, 26, 20),
+				outdoorAmbient = Color3.fromRGB(92, 44, 34),
+				clock = 16.6,
+				fogStart = 120,
+				fogEnd = 620,
+				atmosphereColor = Color3.fromRGB(120, 52, 32),
+				atmosphereDensity = 0.45,
+				atmosphereHaze = 1.8,
+			},
 		},
 	}),
 }
@@ -980,7 +1027,7 @@ return Maps
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--[[
@@ -1085,7 +1132,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Profile</string>
           <string name="Source"><![CDATA[--[[
@@ -1294,7 +1341,7 @@ return Profile
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">Rarities</string>
           <string name="Source"><![CDATA[--[[
@@ -1436,7 +1483,7 @@ return Rarities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">Schema</string>
           <string name="Source"><![CDATA[--[[
@@ -1505,7 +1552,7 @@ return Schema
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">Towers</string>
           <string name="Source"><![CDATA[--[[
@@ -2140,7 +2187,7 @@ return Towers
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">Util</string>
           <string name="Source"><![CDATA[--[[
@@ -2333,7 +2380,7 @@ return Util
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">Waves</string>
           <string name="Source"><![CDATA[--[[
@@ -2834,15 +2881,15 @@ return Waves
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="17">
+  <Item class="ServerScriptService" referent="18">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="18">
+    <Item class="Folder" referent="19">
       <Properties>
         <string name="Name">PixelRollersTD</string>
       </Properties>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">CombatService</string>
           <string name="Source"><![CDATA[--[[
@@ -3868,7 +3915,7 @@ return CombatService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--[[
@@ -4181,7 +4228,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--[[
@@ -4369,7 +4416,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">LeaderboardService</string>
           <string name="Source"><![CDATA[--[[
@@ -4500,7 +4547,7 @@ return LeaderboardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[--[[
@@ -4550,6 +4597,54 @@ local SLOT_ORIGIN = Vector3.new(-720, 0, -720)
 local CELL_TAG = "TDBuildCell"
 local MAP_FOLDER_NAME = "PixelRollersTD_Maps"
 
+-- One material set per map style. Every map part gets a real material: no map
+-- part falls back to a flat SmoothPlastic colour.
+local STYLE_MATERIALS = {
+	neon = {
+		ground = Enum.Material.Slate,
+		groundAlt = Enum.Material.Slate,
+		path = Enum.Material.Cobblestone,
+		pad = Enum.Material.Concrete,
+		base = Enum.Material.Metal,
+		tree = Enum.Material.Metal,
+		canopy = Enum.Material.Metal,
+		rock = Enum.Material.Slate,
+		pillar = Enum.Material.Concrete,
+		border = Enum.Material.Metal,
+		lampPole = Enum.Material.Metal,
+	},
+	candy = {
+		ground = Enum.Material.Slate,
+		groundAlt = Enum.Material.Slate,
+		path = Enum.Material.Cobblestone,
+		pad = Enum.Material.Concrete,
+		base = Enum.Material.Metal,
+		tree = Enum.Material.Wood,
+		canopy = Enum.Material.Grass,
+		rock = Enum.Material.Ground,
+		pillar = Enum.Material.Concrete,
+		border = Enum.Material.Metal,
+		lampPole = Enum.Material.Metal,
+	},
+	volcano = {
+		ground = Enum.Material.Slate,
+		groundAlt = Enum.Material.Basalt,
+		path = Enum.Material.Cobblestone,
+		pad = Enum.Material.Concrete,
+		base = Enum.Material.Metal,
+		tree = Enum.Material.Wood,
+		canopy = Enum.Material.Grass,
+		rock = Enum.Material.Basalt,
+		pillar = Enum.Material.Concrete,
+		border = Enum.Material.Metal,
+		lampPole = Enum.Material.Metal,
+	},
+}
+
+local function materialsFor(style)
+	return STYLE_MATERIALS[style] or STYLE_MATERIALS.neon
+end
+
 local activeMaps = {}     -- [Player] = mapInstance
 local slotOwner = {}      -- [slotIndex] = Player
 local playerSlot = {}     -- [Player] = slotIndex
@@ -4574,7 +4669,7 @@ local function makePart(parent, properties)
 	part.CanQuery = true
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = Enum.Material.Slate
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	for key, value in pairs(properties) do
@@ -4629,7 +4724,7 @@ end
 -- ----------------------------------------------------------- map geometry --
 -- Ground: one slab plus a coarse checker pattern (8 x 8 tiles, merged from
 -- blocks of cells) so the map has a pixel texture without hundreds of parts.
-local function buildGround(folder, map, origin)
+local function buildGround(folder, map, origin, mats)
 	local size = map.width * map.cellSize
 	local centre = Vector3.new(origin.X + size / 2, GROUND_Y - 0.5, origin.Z + size / 2)
 
@@ -4638,7 +4733,7 @@ local function buildGround(folder, map, origin)
 		Size = Vector3.new(size, 1, size),
 		CFrame = CFrame.new(centre),
 		Color = map.theme.ground,
-		Material = Enum.Material.Slate,
+		Material = mats.ground,
 		CanCollide = true,
 		CastShadow = true,
 	})
@@ -4659,7 +4754,7 @@ local function buildGround(folder, map, origin)
 					Size = Vector3.new(blockSize - 0.4, 0.1, blockSize - 0.4),
 					CFrame = CFrame.new(position),
 					Color = map.theme.groundAlt,
-					Material = Enum.Material.Slate,
+					Material = mats.groundAlt,
 				})
 			end
 		end
@@ -4668,7 +4763,7 @@ end
 
 -- Path tiles follow the authored path cells. Every fourth tile glows so the
 -- route reads at a glance from the top-down camera.
-local function buildPath(folder, map, origin)
+local function buildPath(folder, map, origin, mats)
 	local index = 0
 	for _, cell in ipairs(map.pathCells) do
 		index = index + 1
@@ -4684,14 +4779,14 @@ local function buildPath(folder, map, origin)
 			Size = Vector3.new(map.cellSize - 0.5, 0.16, map.cellSize - 0.5),
 			CFrame = CFrame.new(position),
 			Color = glow and map.theme.pathGlow or map.theme.path,
-			Material = glow and Enum.Material.Neon or Enum.Material.SmoothPlastic,
+			Material = glow and Enum.Material.Neon or mats.path,
 			Transparency = glow and 0.25 or 0,
 		})
 	end
 end
 
 -- Build pads: a raised plate per buildable cell, tagged for client raycasts.
-local function buildPads(folder, map, origin)
+local function buildPads(folder, map, origin, mats)
 	local cells = {}
 	for z = 1, map.height do
 		local row = map.grid[z]
@@ -4707,7 +4802,18 @@ local function buildPads(folder, map, origin)
 					Size = Vector3.new(map.cellSize - 1.6, 0.4, map.cellSize - 1.6),
 					CFrame = CFrame.new(position),
 					Color = lift(map.theme.pad, 0.08),
-					Material = Enum.Material.SmoothPlastic,
+					Material = mats.pad,
+					Reflectance = 0.02,
+				})
+				-- A thin neon rim around the plate reads as a buildable cell from
+				-- the top-down camera without a second UI layer.
+				makePart(folder, {
+					Name = "PadRim",
+					Size = Vector3.new(map.cellSize - 0.7, 0.12, map.cellSize - 0.7),
+					CFrame = CFrame.new(position + Vector3.new(0, -0.06, 0)),
+					Color = map.theme.accent,
+					Material = Enum.Material.Neon,
+					Transparency = 0.45,
 				})
 				pad:SetAttribute("CellKey", x .. ":" .. z)
 				CollectionService:AddTag(pad, CELL_TAG)
@@ -4718,7 +4824,7 @@ local function buildPads(folder, map, origin)
 	return cells
 end
 
-local function buildDecor(folder, map, origin)
+local function buildDecor(folder, map, origin, mats)
 	for _, entry in ipairs(map.decor) do
 		local height = entry.size.Y
 		local position = Vector3.new(
@@ -4726,13 +4832,25 @@ local function buildDecor(folder, map, origin)
 			GROUND_Y + height / 2,
 			origin.Z + (entry.cellZ - 0.5) * map.cellSize
 		)
+		local material = mats.rock
+		local reflectance = 0
+		if entry.kind == "tree" then
+			material = mats.tree
+		elseif entry.kind == "crystal" then
+			material = Enum.Material.Glass
+			reflectance = 0.08
+		elseif entry.kind == "pillar" then
+			material = mats.pillar
+		end
 		local part = makePart(folder, {
 			Name = "Decor_" .. entry.kind,
 			Size = entry.size,
 			CFrame = CFrame.new(position),
 			Color = entry.color,
-			Material = entry.kind == "crystal" and Enum.Material.Neon or Enum.Material.Slate,
+			Material = material,
+			Reflectance = reflectance,
 			Transparency = entry.kind == "crystal" and 0.15 or 0,
+			CastShadow = entry.kind ~= "crystal",
 		})
 		if entry.kind == "tree" then
 			-- A chunky pixel canopy on top of a trunk reads better than a cone.
@@ -4741,16 +4859,25 @@ local function buildDecor(folder, map, origin)
 				Size = Vector3.new(entry.size.X + 2, 3, entry.size.Z + 2),
 				CFrame = CFrame.new(position + Vector3.new(0, height / 2 + 1, 0)),
 				Color = entry.color,
-				Material = Enum.Material.Slate,
+				Material = mats.canopy,
+				CastShadow = true,
 			})
 		elseif entry.kind == "crystal" then
 			part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(45), 0)
+		elseif entry.kind == "pillar" then
+			makePart(folder, {
+				Name = "Decor_pillar_cap",
+				Size = Vector3.new(entry.size.X + 1, 0.6, entry.size.Z + 1),
+				CFrame = CFrame.new(position + Vector3.new(0, height / 2 + 0.3, 0)),
+				Color = map.theme.accent,
+				Material = mats.border,
+			})
 		end
 	end
 end
 
 -- Spawn gate at the approach point and the base crystal at the end.
-local function buildLandmarks(folder, map, waypoints)
+local function buildLandmarks(folder, map, waypoints, mats)
 	local start = waypoints[1]
 	local accent = map.theme.accent
 
@@ -4790,6 +4917,16 @@ local function buildLandmarks(folder, map, waypoints)
 
 	-- Base crystal: a floating neon diamond with a point light and a label.
 	local base = waypoints[#waypoints]
+	-- Metal base plate under the crystal: the visible "home" of the map.
+	makePart(folder, {
+		Name = "BasePlate",
+		Size = Vector3.new(12, 0.6, 12),
+		CFrame = CFrame.new(base + Vector3.new(0, 0.3, 0)),
+		Color = map.theme.pillar,
+		Material = mats.base,
+		Reflectance = 0.15,
+		CastShadow = true,
+	})
 	local crystal = makePart(folder, {
 		Name = "BaseCrystal",
 		Size = Vector3.new(6, 8, 6),
@@ -4823,6 +4960,134 @@ local function buildLandmarks(folder, map, waypoints)
 	baseText.Parent = baseLabel
 
 	return crystal
+end
+
+-- Lamps along the path: one every eighth cell, set to the side of the
+-- walking line so nothing stands in the enemy lane. Hard cap of 12 lamps and
+-- 12 PointLights per map keeps the phone scene cheap.
+local LAMP_STEP = 8
+local LAMP_LIMIT = 12
+
+local function buildLamps(folder, map, origin, mats)
+	local placed = 0
+	for index = 1, #map.pathCells, LAMP_STEP do
+		if placed >= LAMP_LIMIT then
+			break
+		end
+		local cell = map.pathCells[index]
+		if cell then
+			local previous = map.pathCells[index - 1]
+			local following = map.pathCells[index + 1]
+			local dx, dz = 0, 0
+			if previous then
+				dx, dz = cell[1] - previous[1], cell[2] - previous[2]
+			end
+			if dx == 0 and dz == 0 and following then
+				dx, dz = following[1] - cell[1], following[2] - cell[2]
+			end
+			if dx ~= 0 or dz ~= 0 then
+				local side = (placed % 2 == 0) and 1 or -1
+				local base = Vector3.new(
+					origin.X + (cell[1] - 0.5) * map.cellSize - dz * side * 3.4,
+					GROUND_Y,
+					origin.Z + (cell[2] - 0.5) * map.cellSize + dx * side * 3.4
+				)
+				placed = placed + 1
+				makePart(folder, {
+					Name = "LampBase",
+					Size = Vector3.new(1.6, 0.6, 1.6),
+					CFrame = CFrame.new(base + Vector3.new(0, 0.3, 0)),
+					Color = map.theme.pillar,
+					Material = mats.pad,
+				})
+				makePart(folder, {
+					Name = "LampPole",
+					Size = Vector3.new(0.4, 6.2, 0.4),
+					CFrame = CFrame.new(base + Vector3.new(0, 3.4, 0)),
+					Color = map.theme.pillar,
+					Material = mats.lampPole,
+					CastShadow = true,
+				})
+				local head = makePart(folder, {
+					Name = "LampHead",
+					Size = Vector3.new(1.2, 1.2, 1.2),
+					CFrame = CFrame.new(base + Vector3.new(0, 6.8, 0)),
+					Color = map.theme.accent,
+					Material = Enum.Material.Neon,
+				})
+				local light = Instance.new("PointLight")
+				light.Brightness = 2
+				light.Range = 24
+				light.Color = map.theme.accent
+				light.Parent = head
+			end
+		end
+	end
+	return placed
+end
+
+-- A visible rim around the 26 x 26 grid: four slabs plus neon corner posts.
+-- It sits outside the playable cells and is never tagged as a build cell.
+local function buildBorder(folder, map, origin, mats)
+	local span = map.width * map.cellSize
+	local centreX = origin.X + span / 2
+	local centreZ = origin.Z + span / 2
+	local height = 2.4
+	local thickness = 3
+
+	makePart(folder, {
+		Name = "BorderNorth",
+		Size = Vector3.new(span + thickness * 2, height, thickness),
+		CFrame = CFrame.new(centreX, GROUND_Y + height / 2, origin.Z - thickness / 2),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+	makePart(folder, {
+		Name = "BorderSouth",
+		Size = Vector3.new(span + thickness * 2, height, thickness),
+		CFrame = CFrame.new(centreX, GROUND_Y + height / 2, origin.Z + span + thickness / 2),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+	makePart(folder, {
+		Name = "BorderWest",
+		Size = Vector3.new(thickness, height, span),
+		CFrame = CFrame.new(origin.X - thickness / 2, GROUND_Y + height / 2, centreZ),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+	makePart(folder, {
+		Name = "BorderEast",
+		Size = Vector3.new(thickness, height, span),
+		CFrame = CFrame.new(origin.X + span + thickness / 2, GROUND_Y + height / 2, centreZ),
+		Color = map.theme.pillar,
+		Material = mats.border,
+		CastShadow = true,
+	})
+
+	local corners = {
+		{ -1, -1 },
+		{ 1, -1 },
+		{ -1, 1 },
+		{ 1, 1 },
+	}
+	for _, corner in ipairs(corners) do
+		makePart(folder, {
+			Name = "BorderPost",
+			Size = Vector3.new(3, 8, 3),
+			CFrame = CFrame.new(
+				centreX + corner[1] * (span / 2 + thickness / 2),
+				GROUND_Y + 4,
+				centreZ + corner[2] * (span / 2 + thickness / 2)
+			),
+			Color = map.theme.accent,
+			Material = Enum.Material.Neon,
+			Transparency = 0.1,
+		})
+	end
 end
 
 -- -------------------------------------------------------------- animation --
@@ -4928,10 +5193,13 @@ function MapService.buildFor(player, mapId)
 	folder:SetAttribute("OwnerUserId", player.UserId)
 	folder.Parent = mapsRoot()
 
-	buildGround(folder, map, origin)
-	buildPath(folder, map, origin)
-	local cells = buildPads(folder, map, origin)
-	buildDecor(folder, map, origin)
+	local mats = materialsFor(map.style)
+	buildGround(folder, map, origin, mats)
+	buildPath(folder, map, origin, mats)
+	local cells = buildPads(folder, map, origin, mats)
+	buildDecor(folder, map, origin, mats)
+	buildLamps(folder, map, origin, mats)
+	buildBorder(folder, map, origin, mats)
 
 	-- Translate the authored waypoints to this player's slot.
 	local waypoints = {}
@@ -4939,7 +5207,7 @@ function MapService.buildFor(player, mapId)
 		table.insert(waypoints, point + Vector3.new(offset.X, 0, offset.Z))
 	end
 
-	local crystal = buildLandmarks(folder, map, waypoints)
+	local crystal = buildLandmarks(folder, map, waypoints, mats)
 	if crystal then
 		-- A BasePart marker the client camera can look at.
 		crystal:SetAttribute("MapOwner", player.UserId)
@@ -4995,7 +5263,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">MonetizationService</string>
           <string name="Source"><![CDATA[--[[
@@ -5250,7 +5518,7 @@ return MonetizationService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="26">
         <Properties>
           <string name="Name">PlacementService</string>
           <string name="Source"><![CDATA[--[[
@@ -5328,24 +5596,31 @@ local function cellPart(mapInstance, cellKey)
 end
 
 -- ------------------------------------------------------------------ building --
--- Build one tower model out of a few flat-colour parts. Shapes are deliberately
--- chunky so the pixel look reads at a distance on a phone screen.
+-- Build one tower model: a ringed pad, a footing, a body, a head or barrel,
+-- and one glowing accent. Chunky blocks keep the pixel look; real Materials
+-- (Concrete, Metal, Slate, Neon) stop it reading as flat plastic. Shapes stay
+-- under 16 parts, so ten towers on screen stay cheap.
 local function buildTowerModel(record)
 	local tower = record.base
 	local colors = tower.colors or {}
 	local baseColor = colors.base or Color3.fromRGB(120, 124, 146)
 	local accent = colors.accent or Config.Palette.gold
+	local bodyMaterial = Enum.Material.Slate
+	local baseMaterial = Enum.Material.Concrete
+	local metalMaterial = Enum.Material.Metal
 	if record.shiny then
 		-- Golden variant: everything turns metal and gold.
 		baseColor = Color3.fromRGB(226, 178, 62)
 		accent = Color3.fromRGB(255, 246, 200)
+		bodyMaterial = Enum.Material.Metal
+		baseMaterial = Enum.Material.Metal
 	end
 
 	local model = Instance.new("Model")
 	model.Name = "Tower_" .. tostring(tower.id)
 
 	local origin = record.position
-	local function part(name, size, offset, color, material)
+	local function part(name, size, offset, color, material, shape, rotation)
 		local piece = Instance.new("Part")
 		piece.Name = name
 		piece.Anchored = true
@@ -5353,58 +5628,97 @@ local function buildTowerModel(record)
 		piece.CanQuery = false
 		piece.CanTouch = false
 		piece.CastShadow = false
-		piece.Material = material or Enum.Material.SmoothPlastic
+		piece.Material = material or bodyMaterial
 		piece.Color = color
 		piece.Size = size
+		piece.Shape = shape or Enum.PartType.Block
 		piece.TopSurface = Enum.SurfaceType.Smooth
 		piece.BottomSurface = Enum.SurfaceType.Smooth
-		piece.CFrame = CFrame.new(origin + offset)
+		piece.CFrame = CFrame.new(origin + offset) * (rotation or CFrame.identity)
 		piece.Parent = model
 		return piece
 	end
 
-	-- Every tower stands on the same plinth so the grid stays readable.
-	local plinth = part("Plinth", Vector3.new(6.4, 0.8, 6.4), Vector3.new(0, 0.4, 0), baseColor:lerp(Config.Palette.ink, 0.45))
+	-- A flat ring on the pad, so the tower visibly stands on its own plate.
+	part(
+		"PadRing",
+		Vector3.new(0.12, 7.2, 7.2),
+		Vector3.new(0, 0.1, 0),
+		accent,
+		Enum.Material.Neon,
+		Enum.PartType.Cylinder,
+		CFrame.Angles(0, 0, math.rad(90))
+	)
 
+	-- Shared footing: concrete base plus a metal step.
+	local plinth = part(
+		"Plinth",
+		Vector3.new(6.4, 0.8, 6.4),
+		Vector3.new(0, 0.4, 0),
+		baseColor:Lerp(Config.Palette.ink, 0.45),
+		baseMaterial
+	)
+	part(
+		"BaseStep",
+		Vector3.new(5.2, 0.5, 5.2),
+		Vector3.new(0, 0.85, 0),
+		baseColor:Lerp(Config.Palette.ink, 0.2),
+		metalMaterial
+	)
+
+	local darkTrim = baseColor:Lerp(Config.Palette.ink, 0.35)
 	local shape = tower.shape or "cube"
-	local top
 	if shape == "tall" then
-		part("Body", Vector3.new(3, 7, 3), Vector3.new(0, 4.3, 0), baseColor)
-		top = part("Crown", Vector3.new(2.2, 1.4, 2.2), Vector3.new(0, 8.4, 0), accent, Enum.Material.Neon)
+		part("Body", Vector3.new(2.8, 7, 2.8), Vector3.new(0, 4.6, 0), baseColor)
+		part("Shoulder", Vector3.new(3.4, 0.8, 3.4), Vector3.new(0, 8.0, 0), darkTrim, metalMaterial)
+		part("Head", Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 9.0, 0), baseColor, metalMaterial)
+		part("Barrel", Vector3.new(0.6, 0.6, 3.4), Vector3.new(0, 9.0, -2.0), darkTrim, metalMaterial)
+		part("Crown", Vector3.new(1.2, 0.8, 1.2), Vector3.new(0, 9.8, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.2, 0.4, 0.3), Vector3.new(0, 9.0, -2.3), accent, Enum.Material.Neon)
 	elseif shape == "twin" then
-		part("BodyL", Vector3.new(2, 4.4, 2), Vector3.new(-1.6, 3, 0), baseColor)
-		part("BodyR", Vector3.new(2, 4.4, 2), Vector3.new(1.6, 3, 0), baseColor)
-		top = part("Crown", Vector3.new(4.6, 0.8, 2.4), Vector3.new(0, 5.4, 0), accent, Enum.Material.Neon)
+		part("BodyL", Vector3.new(2, 4.6, 2), Vector3.new(-1.8, 3.3, 0), baseColor)
+		part("BodyR", Vector3.new(2, 4.6, 2), Vector3.new(1.8, 3.3, 0), baseColor)
+		part("HeadL", Vector3.new(2.2, 1, 2.2), Vector3.new(-1.8, 6.1, 0), baseColor, metalMaterial)
+		part("HeadR", Vector3.new(2.2, 1, 2.2), Vector3.new(1.8, 6.1, 0), baseColor, metalMaterial)
+		part("Bridge", Vector3.new(4.2, 0.8, 2.4), Vector3.new(0, 6.7, 0), darkTrim, metalMaterial)
+		part("Crown", Vector3.new(4.6, 0.4, 2.6), Vector3.new(0, 7.2, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.4, 0.4, 0.3), Vector3.new(0, 6.1, -1.2), accent, Enum.Material.Neon)
 	elseif shape == "ring" then
-		part("Core", Vector3.new(2.6, 3, 2.6), Vector3.new(0, 2.3, 0), baseColor)
-		for index = 1, 8 do
-			local angle = (index / 8) * math.pi * 2
+		part("Core", Vector3.new(2.8, 3.4, 2.8), Vector3.new(0, 2.5, 0), baseColor)
+		for index = 1, 6 do
+			local angle = (index / 6) * math.pi * 2
 			part(
 				"Ring" .. index,
 				Vector3.new(1, 1, 1),
-				Vector3.new(math.cos(angle) * 2.6, 3.4, math.sin(angle) * 2.6),
+				Vector3.new(math.cos(angle) * 2.6, 3.3, math.sin(angle) * 2.6),
 				accent,
 				Enum.Material.Neon
 			)
 		end
-		top = part("Crown", Vector3.new(1.4, 1.4, 1.4), Vector3.new(0, 4.4, 0), accent, Enum.Material.Neon)
+		part("Head", Vector3.new(2.2, 1, 2.2), Vector3.new(0, 4.7, 0), baseColor, metalMaterial)
+		part("Crown", Vector3.new(1.4, 0.6, 1.4), Vector3.new(0, 5.3, 0), accent, Enum.Material.Neon)
 	elseif shape == "spike" then
 		part("Body", Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
-		part("Body2", Vector3.new(2.4, 2, 2.4), Vector3.new(0, 4, 0), baseColor)
-		top = part("Crown", Vector3.new(1.2, 2.4, 1.2), Vector3.new(0, 6.2, 0), accent, Enum.Material.Neon)
+		part("Body2", Vector3.new(2.6, 2, 2.6), Vector3.new(0, 4.0, 0), baseColor, metalMaterial)
+		part("Head", Vector3.new(1.8, 1.4, 1.8), Vector3.new(0, 5.7, 0), baseColor, metalMaterial)
+		part("Crown", Vector3.new(1.2, 2.6, 1.2), Vector3.new(0, 7.4, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.2, 0.4, 0.3), Vector3.new(0, 5.2, -1.2), accent, Enum.Material.Neon)
+		part("FinL", Vector3.new(0.5, 1.2, 1.6), Vector3.new(-2.0, 4.0, 0), accent, Enum.Material.Neon)
+		part("FinR", Vector3.new(0.5, 1.2, 1.6), Vector3.new(2.0, 4.0, 0), accent, Enum.Material.Neon)
 	elseif shape == "orb" then
 		part("Body", Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
-		part("Body2", Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), baseColor)
-		part("Body3", Vector3.new(3.4, 1.4, 3.4), Vector3.new(0, 4.5, 0), baseColor)
-		top = part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.8, 0), accent, Enum.Material.Neon)
+		part("Body2", Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, metalMaterial)
+		part("Head", Vector3.new(3.4, 1.4, 3.4), Vector3.new(0, 4.5, 0), baseColor, metalMaterial)
+		part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accent, Enum.Material.Neon, Enum.PartType.Ball)
+		part("FinL", Vector3.new(0.6, 1, 2), Vector3.new(-2.2, 3.2, 0), accent, Enum.Material.Neon)
+		part("FinR", Vector3.new(0.6, 1, 2), Vector3.new(2.2, 3.2, 0), accent, Enum.Material.Neon)
 	else -- cube
 		part("Body", Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
-		top = part("Crown", Vector3.new(2.2, 1.4, 2.2), Vector3.new(0, 5, 0), accent, Enum.Material.Neon)
+		part("Head", Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, metalMaterial)
+		part("Barrel", Vector3.new(0.8, 0.8, 3.2), Vector3.new(0, 5.0, -1.9), darkTrim, metalMaterial)
+		part("Crown", Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 6.0, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.8, 0.7, 0.4), Vector3.new(0, 4.8, -2.25), accent, Enum.Material.Neon)
 	end
-
-	-- A small neon eye so every tower faces the same way and looks alive.
-	local eye = part("Eye", Vector3.new(1.8, 0.7, 0.4), Vector3.new(0, top.Position.Y - origin.Y - 1.1, -2.05), accent, Enum.Material.Neon)
-	eye.CFrame = CFrame.new(eye.Position)
 
 	model.PrimaryPart = plinth
 	model:SetAttribute("Uid", record.uid)
@@ -5602,7 +5916,7 @@ return PlacementService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="27">
         <Properties>
           <string name="Name">PoolService</string>
           <string name="Source"><![CDATA[--[[
@@ -5742,7 +6056,7 @@ return PoolService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="27">
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">ProgressService</string>
           <string name="Source"><![CDATA[--[[
@@ -6027,7 +6341,7 @@ return ProgressService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="29">
         <Properties>
           <string name="Name">RemoteService</string>
           <string name="Source"><![CDATA[--[[
@@ -6596,7 +6910,7 @@ return RemoteService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="29">
+      <Item class="ModuleScript" referent="30">
         <Properties>
           <string name="Name">RollService</string>
           <string name="Source"><![CDATA[--[[
@@ -6860,7 +7174,7 @@ return RollService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="30">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">SelfCheck</string>
           <string name="Source"><![CDATA[--[[
@@ -7098,7 +7412,7 @@ return SelfCheck
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="31">
+      <Item class="Script" referent="32">
         <Properties>
           <string name="Name">Server</string>
           <token name="RunContext">0</token>
@@ -7167,7 +7481,7 @@ return nil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="32">
+      <Item class="ModuleScript" referent="33">
         <Properties>
           <string name="Name">WaveService</string>
           <string name="Source"><![CDATA[--[[
@@ -7347,46 +7661,146 @@ local function ensureEnemyFolder()
 	return enemyFolder
 end
 
--- Build one chunky pixel enemy: body cube, neon eye strip, optional shield
--- bubble and a billboard health bar. Anchored + non-collidable, so it is pure
--- presentation and costs no physics.
+-- Enemy classes are read from data that already exists (size, armor, flying,
+-- stealth, ability, boss). No new gameplay fields, no balance change.
+local function enemyClass(def)
+	local size = def.size or Vector3.new(1.6, 1.6, 1.6)
+	local id = tostring(def.id or "")
+	if def.isBoss == true or def.boss == true or string.match(id, "^boss") then
+		return "boss"
+	end
+	if def.flying == true then
+		return "flyer"
+	end
+	if def.ability == "heal" then
+		return "mender"
+	end
+	if def.stealth == true then
+		return "shade"
+	end
+	if (def.armor or 0) >= 2 or size.X >= 2.2 then
+		return "heavy"
+	end
+	return "runner"
+end
+
+-- Build one readable pixel enemy: body, head, one neon accent, plus a few class
+-- parts (shoulders, wings, hood, fin), the existing shield bubble, the boss
+-- crown and a billboard health bar. Every part is anchored and non-collidable,
+-- so this is pure presentation. Worst case is 9 parts per model: the pool
+-- reuses them, nothing is created per spawn.
 local function buildEnemyModel(def)
 	local model = Instance.new("Model")
 	model.Name = "Enemy_" .. tostring(def.id)
 
+	local class = enemyClass(def)
 	local size = def.size or Vector3.new(1.6, 1.6, 1.6)
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = size
-	body.Color = (def.colors and def.colors.base) or Color3.fromRGB(220, 80, 80)
-	body.Material = Enum.Material.SmoothPlastic
-	body.Anchored = true
-	body.CanCollide = false
-	body.CanQuery = false
-	body.CanTouch = false
-	body.TopSurface = Enum.SurfaceType.Smooth
-	body.BottomSurface = Enum.SurfaceType.Smooth
-	body.Parent = model
+	local baseColor = (def.colors and def.colors.base) or Color3.fromRGB(220, 80, 80)
+	local accent = (def.colors and def.colors.accent) or Color3.fromRGB(255, 240, 200)
+	local heavy = class == "heavy" or class == "boss"
+	local bodyMaterial = heavy and Enum.Material.Metal or Enum.Material.Slate
+
+	local function part(name, partSize, offset, color, material, transparency)
+		local piece = Instance.new("Part")
+		piece.Name = name
+		piece.Size = partSize
+		piece.Color = color
+		piece.Material = material or bodyMaterial
+		piece.Anchored = true
+		piece.CanCollide = false
+		piece.CanQuery = false
+		piece.CanTouch = false
+		piece.CastShadow = false
+		piece.TopSurface = Enum.SurfaceType.Smooth
+		piece.BottomSurface = Enum.SurfaceType.Smooth
+		piece.Transparency = transparency or 0
+		piece.CFrame = CFrame.new(offset)
+		piece.Parent = model
+		return piece
+	end
+
+	local body = part("Body", size, Vector3.zero, baseColor, bodyMaterial)
 	model.PrimaryPart = body
 
-	local eye = Instance.new("Part")
-	eye.Name = "Eye"
-	eye.Size = Vector3.new(size.X * 0.66, size.Y * 0.16, 0.14)
-	eye.Color = (def.colors and def.colors.accent) or Color3.fromRGB(255, 240, 200)
-	eye.Material = Enum.Material.Neon
-	eye.Anchored = true
-	eye.CanCollide = false
-	eye.CanQuery = false
-	eye.CanTouch = false
-	eye.CFrame = CFrame.new(0, size.Y * 0.12, -size.Z * 0.5)
-	eye.Parent = model
+	-- Head sits on the body with a small overlap so it reads as one shape.
+	local headSize = Vector3.new(size.X * 0.66, size.Y * 0.42, size.Z * 0.66)
+	local headY = size.Y * 0.5 + headSize.Y * 0.5 - 0.15
+	local head = part("Head", headSize, Vector3.new(0, headY, 0), baseColor:Lerp(Color3.new(1, 1, 1), 0.08), bodyMaterial)
+
+	-- The one coloured accent: a neon visor strip on the front of the head.
+	part(
+		"Eye",
+		Vector3.new(headSize.X * 0.74, headSize.Y * 0.26, 0.16),
+		Vector3.new(0, headY, -headSize.Z * 0.5 - 0.02),
+		accent,
+		Enum.Material.Neon
+	)
+
+	if class == "heavy" or class == "boss" then
+		local shoulderSize = Vector3.new(size.X * 0.30, size.Y * 0.34, size.Z * 0.86)
+		part("ShoulderL", shoulderSize, Vector3.new(-size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
+		part("ShoulderR", shoulderSize, Vector3.new(size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
+	end
+
+	if class == "boss" then
+		-- A glowing core on the chest, so a boss reads at a glance.
+		part(
+			"Core",
+			Vector3.new(size.X * 0.34, size.X * 0.34, 0.24),
+			Vector3.new(0, 0, -size.Z * 0.5 - 0.02),
+			accent,
+			Enum.Material.Neon
+		)
+	elseif class == "mender" then
+		-- Hood and a soft glow orb: the healer silhouette.
+		part(
+			"Hood",
+			Vector3.new(headSize.X * 1.18, headSize.Y * 0.6, headSize.Z * 1.18),
+			Vector3.new(0, headY + headSize.Y * 0.36, 0.08),
+			baseColor:Lerp(Color3.new(0, 0, 0), 0.18)
+		)
+		part(
+			"Glow",
+			Vector3.new(size.X * 0.26, size.X * 0.26, 0.22),
+			Vector3.new(0, 0, -size.Z * 0.5 - 0.02),
+			accent,
+			Enum.Material.Neon
+		)
+	elseif class == "shade" then
+		-- A thin cloak plate behind the body.
+		part(
+			"Cloak",
+			Vector3.new(size.X * 0.95, size.Y * 0.92, 0.22),
+			Vector3.new(0, 0, size.Z * 0.55),
+			baseColor:Lerp(Color3.new(0, 0, 0), 0.1),
+			Enum.Material.Slate,
+			0.15
+		)
+	elseif class == "flyer" then
+		-- Two glass wings, held out from the body.
+		local wingSize = Vector3.new(size.X * 0.85, 0.18, size.Z * 0.55)
+		local left = part("WingL", wingSize, Vector3.new(-size.X * 0.82, 0.2, 0.1), accent, Enum.Material.Glass, 0.35)
+		local right = part("WingR", wingSize, Vector3.new(size.X * 0.82, 0.2, 0.1), accent, Enum.Material.Glass, 0.35)
+		left.CFrame = left.CFrame * CFrame.Angles(0, 0, math.rad(16))
+		right.CFrame = right.CFrame * CFrame.Angles(0, 0, math.rad(-16))
+	else
+		-- Runner: a small speed fin on the back.
+		part(
+			"Fin",
+			Vector3.new(0.22, size.Y * 0.5, size.Z * 0.85),
+			Vector3.new(0, size.Y * 0.1, size.Z * 0.58),
+			accent,
+			Enum.Material.Metal,
+			0.15
+		)
+	end
 
 	local shield = Instance.new("Part")
 	shield.Name = "Shield"
 	shield.Shape = Enum.PartType.Ball
 	shield.Size = size * 1.35
 	shield.Color = Color3.fromRGB(130, 210, 255)
-	shield.Material = Enum.Material.Neon
+	shield.Material = Enum.Material.ForceField
 	shield.Anchored = true
 	shield.CanCollide = false
 	shield.CanQuery = false
@@ -7398,7 +7812,7 @@ local function buildEnemyModel(def)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HealthBar"
 	gui.Size = UDim2.fromOffset(HEALTH_BAR_WIDTH, 7)
-	gui.StudsOffset = Vector3.new(0, size.Y * 0.85 + 0.4, 0)
+	gui.StudsOffset = Vector3.new(0, headY + headSize.Y * 0.7 + 0.6, 0)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 180
 	gui.LightInfluence = 0
@@ -7428,8 +7842,14 @@ local function buildEnemyModel(def)
 	bossCrown.CanCollide = false
 	bossCrown.CanQuery = false
 	bossCrown.CanTouch = false
-	bossCrown.CFrame = CFrame.new(0, size.Y * 0.6, 0)
+	bossCrown.CFrame = CFrame.new(0, headY + headSize.Y * 0.6, 0)
+	bossCrown.Transparency = 1
 	bossCrown.Parent = model
+
+	-- Stored so the spawn path can keep the head in step with the body.
+	if head then
+		model:SetAttribute("HeadY", headY)
+	end
 
 	return model
 end
@@ -7440,6 +7860,10 @@ local function resetEnemyModel(model)
 	local body = model:FindFirstChild("Body")
 	if body then
 		body.Transparency = 0
+	end
+	local head = model:FindFirstChild("Head")
+	if head then
+		head.Transparency = 0
 	end
 	local shield = model:FindFirstChild("Shield")
 	if shield then
@@ -7517,11 +7941,15 @@ local function advanceEnemy(enemy, delta)
 	end
 end
 
-local function modifyVisualFor(def, body, shield, crown)
+local function modifyVisualFor(def, body, shield, crown, head)
 	if body then
 		body.Color = (def.colors and def.colors.base) or body.Color
 		body.Transparency = def.stealth and STEALTH_ALPHA or 0
 		body.Size = def.size or body.Size
+	end
+	if head then
+		-- A stealth enemy fades as a whole shape, not just its body.
+		head.Transparency = def.stealth and STEALTH_ALPHA or 0
 	end
 	if crown then
 		crown.Transparency = def.boss and 0 or 1
@@ -7619,6 +8047,7 @@ local function spawnEnemy(match, enemyId, opts)
 	}
 
 	local body = model:FindFirstChild("Body")
+	local head = model:FindFirstChild("Head")
 	local shield = model:FindFirstChild("Shield")
 	local crown = model:FindFirstChild("Crown")
 	local gui = body and body:FindFirstChild("HealthBar")
@@ -7628,7 +8057,7 @@ local function spawnEnemy(match, enemyId, opts)
 	enemy.shieldModel = shield
 	enemy.healthFill = fill
 
-	modifyVisualFor(def, body, shield, crown)
+	modifyVisualFor(def, body, shield, crown, head)
 	if fill then
 		fill.Size = UDim2.fromScale(1, 1)
 		fill.BackgroundColor3 = enemy.isBoss and Color3.fromRGB(255, 130, 96) or Color3.fromRGB(96, 226, 130)
@@ -7742,6 +8171,16 @@ function WaveService.hurt(enemy, amount, source, opts)
 	if enemy.health <= 0 then
 		enemy.health = 0
 		enemy.alive = false
+		-- One small event per kill: the client turns it into flying pieces.
+		if enemy.owner then
+			local colors = enemy.def and enemy.def.colors or {}
+			waveEvent(enemy.owner, {
+				kind = "death",
+				pos = enemy.position,
+				color = colors.accent or colors.base,
+				boss = enemy.isBoss == true,
+			})
+		end
 		-- Kill credit belongs to the tower that landed the blow.
 		if source and type(source.kills) == "number" then
 			source.kills = source.kills + 1
@@ -8279,22 +8718,22 @@ return WaveService
       </Item>
     </Item>
   </Item>
-  <Item class="ServerStorage" referent="33">
+  <Item class="ServerStorage" referent="34">
     <Properties>
       <string name="Name">ServerStorage</string>
     </Properties>
   </Item>
-  <Item class="SoundService" referent="34">
+  <Item class="SoundService" referent="35">
     <Properties>
       <string name="Name">SoundService</string>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="35">
+  <Item class="StarterGui" referent="36">
     <Properties>
       <string name="Name">StarterGui</string>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="36">
+  <Item class="StarterPlayer" referent="37">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CameraMaxZoomDistance">140</float>
@@ -8302,15 +8741,15 @@ return WaveService
       <float name="CharacterWalkSpeed">0</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="37">
+    <Item class="StarterPlayerScripts" referent="38">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="38">
+      <Item class="Folder" referent="39">
         <Properties>
           <string name="Name">PixelRollersTD</string>
         </Properties>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[--[[
@@ -8324,6 +8763,7 @@ return WaveService
 	works without fighting the camera controller.
 ]]
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8543,6 +8983,105 @@ local function hitFlash(worldPosition, color)
 	Debris:AddItem(flash, 0.35)
 end
 
+-- ------------------------------------------------------------ death pieces --
+-- A kill makes a few pooled pieces fly out and fade in under 0.3 s. A wave
+-- clear can remove many enemies at once, so the burst is capped per quarter
+-- second: a phone never draws hundreds of pieces.
+local deathWindowStart = 0
+local deathWindowCount = 0
+
+local function deathBurst(worldPosition, color, boss)
+	if not enabled then
+		return
+	end
+	local now = os.clock()
+	if now - deathWindowStart > 0.25 then
+		deathWindowStart = now
+		deathWindowCount = 0
+	end
+	deathWindowCount = deathWindowCount + 1
+	if deathWindowCount > 12 then
+		return
+	end
+
+	if #particlePool == 0 then
+		for _ = 1, PARTICLE_POOL do
+			table.insert(particlePool, newParticle())
+		end
+	end
+
+	local pieces = boss and 10 or 6
+	local tint = color or Theme.colors.white
+	for piece = 1, pieces do
+		particleIndex = particleIndex % #particlePool + 1
+		local part = particlePool[particleIndex]
+		if part and part.Parent then
+			part.Size = Vector3.new(0.65, 0.65, 0.65)
+			part.Color = tint
+			part.Material = Enum.Material.Neon
+			part.Transparency = 0
+			part.Position = worldPosition
+
+			local angle = (piece / pieces) * math.pi * 2 + math.random() * 0.6
+			local spread = 2.2 + math.random() * 2.2
+			local direction = Vector3.new(math.cos(angle) * spread, 2 + math.random() * 2, math.sin(angle) * spread)
+			TweenService:Create(
+				part,
+				TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					Position = worldPosition + direction,
+					Transparency = 1,
+					Size = Vector3.new(0.18, 0.18, 0.18),
+				}
+			):Play()
+		end
+	end
+end
+
+-- --------------------------------------------------------------- screen flash --
+-- A red wash over the screen when the base takes a hit. Its own ScreenGui, so it
+-- never joins the HUD layout, and it is gone in 0.3 s.
+function Effects.screenFlash(color)
+	if not enabled then
+		return
+	end
+	local player = Players.LocalPlayer
+	if not player then
+		return
+	end
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return
+	end
+	local ok = pcall(function()
+		local layer = Instance.new("ScreenGui")
+		layer.Name = "PRTD_HitFlash"
+		layer.IgnoreGuiInset = true
+		layer.ResetOnSpawn = false
+		layer.DisplayOrder = 200
+
+		local frame = Instance.new("Frame")
+		frame.Name = "Flash"
+		frame.Size = UDim2.fromScale(1, 1)
+		frame.BackgroundColor3 = color or Color3.fromRGB(255, 60, 60)
+		frame.BackgroundTransparency = 0.55
+		frame.BorderSizePixel = 0
+		frame.Active = false
+		frame.Parent = layer
+		layer.Parent = playerGui
+
+		TweenService:Create(
+			frame,
+			TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 1 }
+		):Play()
+		Debris:AddItem(layer, 0.32)
+	end)
+	if not ok then
+		return
+	end
+end
+
 -- -------------------------------------------------------------- camera shake --
 -- Adds a temporary random offset. Main.client.lua applies it while it owns the
 -- Scriptable camera, so the shake never fights the camera controller.
@@ -8646,18 +9185,38 @@ function Effects.start()
 			Effects.shake(power)
 		end)
 	end
+
+	-- Deaths arrive on the wave event channel the server already owns, so no
+	-- remote was added.
+	local waveOk, waveRemote = pcall(function()
+		return Net.event(Config.Remotes.WaveEvent)
+	end)
+	if waveOk and waveRemote then
+		waveRemote.OnClientEvent:Connect(function(payload)
+			if type(payload) ~= "table" or payload.kind ~= "death" then
+				return
+			end
+			local position = payload.pos
+			if typeof(position) ~= "Vector3" then
+				return
+			end
+			local color = typeof(payload.color) == "Color3" and payload.color or nil
+			deathBurst(position + Vector3.new(0, 1, 0), color, payload.boss == true)
+		end)
+	end
 end
 
 -- Exposed for other client modules that want the same look.
 Effects.damageNumber = damageNumber
 Effects.burst = burst
 Effects.hitFlash = hitFlash
+Effects.deathBurst = deathBurst
 
 return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="40">
+        <Item class="LocalScript" referent="41">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--[[
@@ -9092,12 +9651,24 @@ local function applyMapTheme()
 		end
 	end
 	local ok, err = pcall(function()
-		if mapData and mapData.theme then
-			local theme = mapData.theme
+		local theme = mapData and mapData.theme
+		local mood = theme and theme.mood
+		if theme and mood then
+			-- Each map carries its own mood: light, fog and air. Local only, so
+			-- one player's map never changes another player's sky.
+			Lighting.Brightness = 2
+			Lighting.ClockTime = mood.clock or 14.5
 			Lighting.FogColor = theme.fog or theme.sky or Lighting.FogColor
-			Lighting.FogEnd = 900
-			Lighting.FogStart = 220
-			Lighting.OutdoorAmbient = (theme.sky or Color3.fromRGB(120, 130, 160)):Lerp(Color3.new(1, 1, 1), 0.55)
+			Lighting.FogStart = mood.fogStart or 220
+			Lighting.FogEnd = mood.fogEnd or 900
+			Lighting.Ambient = mood.ambient or Lighting.Ambient
+			Lighting.OutdoorAmbient = mood.outdoorAmbient or Lighting.OutdoorAmbient
+			local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+			if atmosphere then
+				atmosphere.Color = mood.atmosphereColor or atmosphere.Color
+				atmosphere.Density = mood.atmosphereDensity or atmosphere.Density
+				atmosphere.Haze = mood.atmosphereHaze or atmosphere.Haze
+			end
 		else
 			Lighting.FogEnd = 4000
 			Lighting.FogStart = 600
@@ -9128,7 +9699,7 @@ return Main
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">SelfCheck</string>
             <string name="Source"><![CDATA[--[[
@@ -9360,7 +9931,7 @@ return SelfCheck
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--[[
@@ -9461,11 +10032,11 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="43">
+        <Item class="Folder" referent="44">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="44">
+          <Item class="ModuleScript" referent="45">
             <Properties>
               <string name="Name">Achievements</string>
               <string name="Source"><![CDATA[--[[
@@ -9734,7 +10305,7 @@ return Achievements
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="45">
+          <Item class="ModuleScript" referent="46">
             <Properties>
               <string name="Name">Collection</string>
               <string name="Source"><![CDATA[--[[
@@ -10117,7 +10688,7 @@ return Collection
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="46">
+          <Item class="ModuleScript" referent="47">
             <Properties>
               <string name="Name">Daily</string>
               <string name="Source"><![CDATA[--[[
@@ -10339,7 +10910,7 @@ return Daily
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="47">
+          <Item class="ModuleScript" referent="48">
             <Properties>
               <string name="Name">Effects</string>
               <string name="Source"><![CDATA[--[[
@@ -10353,7 +10924,7 @@ return require(script.Parent.Parent:WaitForChild("Effects"))
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="48">
+          <Item class="ModuleScript" referent="49">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--[[
@@ -10377,6 +10948,7 @@ return require(script.Parent.Parent:WaitForChild("Effects"))
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
 
 local UI = script.Parent
 local Theme = require(UI:WaitForChild("Theme"))
@@ -10410,6 +10982,98 @@ local cardKey = ""
 local started = false
 
 Hud.defaultButton = nil
+
+-- ------------------------------------------------------------------- motion --
+-- Short motion only: UIScale pulses and colour flashes. No size, position or
+-- anchor is touched here, so the phone layout cannot shift.
+local lastWave = nil
+local lastRunning = nil
+local lastTowerCount = nil
+local lastBaseHp = nil
+
+local function pulse(button)
+	if not button or not button.Parent then
+		return
+	end
+	pcall(function()
+		local scale = button:FindFirstChildOfClass("UIScale")
+		if not scale then
+			scale = Instance.new("UIScale")
+			scale.Parent = button
+		end
+		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 1.06,
+		}):Play()
+		task.delay(0.12, function()
+			pcall(function()
+				TweenService:Create(scale, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Scale = 1,
+				}):Play()
+			end)
+		end)
+	end)
+end
+
+-- Effects is a sibling module one level up (UI/../Effects). A missing module or
+-- a missing screenFlash must never raise an error here.
+local effectsModule = nil
+local function getEffects()
+	if effectsModule ~= nil then
+		return effectsModule or nil
+	end
+	local parent = script.Parent and script.Parent.Parent
+	local candidates = {
+		parent and parent:FindFirstChild("Effects"),
+		script.Parent and script.Parent:FindFirstChild("Effects"),
+	}
+	for _, module in ipairs(candidates) do
+		if module then
+			local ok, required = pcall(require, module)
+			if ok and type(required) == "table" then
+				effectsModule = required
+				return effectsModule
+			end
+		end
+	end
+	effectsModule = false
+	return nil
+end
+
+local function baseHitFlash(hp)
+	local effects = getEffects()
+	if effects and type(effects.screenFlash) == "function" then
+		pcall(effects.screenFlash, Kit.colors.red)
+	end
+	pcall(function()
+		if not heartText then
+			return
+		end
+		heartText.TextColor3 = Color3.fromRGB(255, 120, 120)
+		task.delay(0.25, function()
+			pcall(function()
+				if not heartText then
+					return
+				end
+				heartText.TextColor3 = (hp or 0) <= 4 and Kit.colors.red or Kit.colors.white
+			end)
+		end)
+	end)
+end
+
+local function popTowerCard(towerId)
+	if not towerId then
+		return
+	end
+	for _, card in ipairs(cardButtons) do
+		local ok, id = pcall(function()
+			return card:GetAttribute("TowerId")
+		end)
+		if ok and id == towerId then
+			pulse(card)
+			return
+		end
+	end
+end
 
 -- ------------------------------------------------------------------ helpers --
 local function towerById(towerId)
@@ -10693,6 +11357,10 @@ local function buildCards(state)
 			})
 		end
 
+		pcall(function()
+			-- Remember which tower this card shows, so a placement can pop it.
+			card:SetAttribute("TowerId", towerId)
+		end)
 		table.insert(cardButtons, card)
 	end
 
@@ -10731,6 +11399,42 @@ local function refresh(state)
 	end
 
 	buildCards(state)
+
+	-- Motion, from the previous snapshot. A first snapshot sets the counters and
+	-- pops nothing.
+	local towerCount = 0
+	local newestTowerId = nil
+	if match and type(match.towers) == "table" then
+		towerCount = #match.towers
+		local newest = match.towers[towerCount]
+		if type(newest) == "table" then
+			newestTowerId = newest.towerId or newest.id
+		end
+	end
+	local running = match ~= nil and match.running == true
+	local wave = tonumber(match and match.wave) or 0
+	local baseHp = match and tonumber(match.baseHp) or nil
+
+	if lastRunning ~= nil then
+		if running and lastRunning ~= true then
+			pulse(startButton)
+		elseif wave > (lastWave or 0) then
+			pulse(startButton)
+		end
+		if towerCount > (lastTowerCount or 0) then
+			popTowerCard(newestTowerId)
+		end
+		if baseHp and lastBaseHp and baseHp < lastBaseHp then
+			baseHitFlash(baseHp)
+		end
+	end
+
+	lastRunning = running
+	lastWave = wave
+	lastTowerCount = towerCount
+	if baseHp then
+		lastBaseHp = baseHp
+	end
 end
 
 -- -------------------------------------------------------------------- build --
@@ -10911,7 +11615,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="49">
+          <Item class="ModuleScript" referent="50">
             <Properties>
               <string name="Name">Kit</string>
               <string name="Source"><![CDATA[--[[
@@ -11089,21 +11793,43 @@ function Kit.button(parent, props)
 	local scale = Kit.make("UIScale", { Scale = 1 })
 	scale.Parent = button
 
-	local function hovered(on)
+	local isHovered = false
+	local isPressed = false
+
+	-- Hover colour for the kind, and the resting colour when neither hovered
+	-- nor pressed. Pressed gold goes darker so the tap reads on a phone.
+	local function hoverColor(on)
 		if kind == "gold" then
-			TweenService:Create(button, TweenInfo.new(0.12), {
-				BackgroundColor3 = on and colors.gold:Lerp(Color3.new(1, 1, 1), 0.18) or baseColor,
-			}):Play()
-		else
-			TweenService:Create(button, TweenInfo.new(0.12), {
-				BackgroundColor3 = on and colors.panelLight:Lerp(colors.gold, 0.16) or baseColor,
-			}):Play()
+			return on and colors.gold:Lerp(Color3.new(1, 1, 1), 0.18) or baseColor
 		end
+		return on and colors.panelLight:Lerp(colors.gold, 0.16) or baseColor
 	end
 
+	local function pressColor()
+		if kind == "gold" then
+			return baseColor:Lerp(colors.goldDark, 0.7)
+		end
+		return baseColor:Lerp(colors.ink, 0.3)
+	end
+
+	local function hovered(on)
+		isHovered = on
+		if isPressed then
+			return
+		end
+		TweenService:Create(button, TweenInfo.new(0.12), {
+			BackgroundColor3 = hoverColor(on),
+		}):Play()
+	end
+
+	-- Pressed: darker gold plus a 0.95 shrink. Release blends back in 0.1 s to
+	-- the hover colour (or the resting colour) - colour and UIScale only.
 	local function pressed(on)
-		TweenService:Create(scale, TweenInfo.new(0.08), { Scale = on and 0.95 or 1 }):Play()
-		button.BackgroundTransparency = on and 0.12 or 0
+		isPressed = on
+		TweenService:Create(scale, TweenInfo.new(on and 0.08 or 0.1), { Scale = on and 0.95 or 1 }):Play()
+		TweenService:Create(button, TweenInfo.new(on and 0.06 or 0.1), {
+			BackgroundColor3 = on and pressColor() or hoverColor(isHovered),
+		}):Play()
 	end
 
 	-- Hover and press are colour and size only. No sound properties are set on
@@ -11352,7 +12078,7 @@ return Kit
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="50">
+          <Item class="ModuleScript" referent="51">
             <Properties>
               <string name="Name">LayoutCheck</string>
               <string name="Source"><![CDATA[--[[
@@ -11658,7 +12384,7 @@ return LayoutCheck
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="51">
+          <Item class="ModuleScript" referent="52">
             <Properties>
               <string name="Name">Leaderboard</string>
               <string name="Source"><![CDATA[--[[
@@ -11947,7 +12673,7 @@ return Leaderboard
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="52">
+          <Item class="ModuleScript" referent="53">
             <Properties>
               <string name="Name">Loadout</string>
               <string name="Source"><![CDATA[--[[
@@ -12391,7 +13117,7 @@ return Loadout
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="53">
+          <Item class="ModuleScript" referent="54">
             <Properties>
               <string name="Name">MapSheet</string>
               <string name="Source"><![CDATA[--[[
@@ -12568,7 +13294,7 @@ return MapSheet
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="54">
+          <Item class="ModuleScript" referent="55">
             <Properties>
               <string name="Name">MenuSheet</string>
               <string name="Source"><![CDATA[--[[
@@ -12664,7 +13390,7 @@ return MenuSheet
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="55">
+          <Item class="ModuleScript" referent="56">
             <Properties>
               <string name="Name">Notify</string>
               <string name="Source"><![CDATA[--[[
@@ -12814,7 +13540,7 @@ return Notify
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="56">
+          <Item class="ModuleScript" referent="57">
             <Properties>
               <string name="Name">Placement</string>
               <string name="Source"><![CDATA[--[[
@@ -13014,7 +13740,8 @@ end
 -- Preview geometry
 --------------------------------------------------------------------------------
 
--- Build a small voxel tower out of flat-coloured parts. No meshes, no images.
+-- The ghost mirrors the real tower: ringed pad, footing, body, head or barrel
+-- and a glowing accent. Translucent, and a few parts only.
 local function buildPreviewParts(tower)
 	local model = Instance.new("Model")
 	model.Name = "TowerPreview"
@@ -13022,16 +13749,16 @@ local function buildPreviewParts(tower)
 	local baseColor = tower.colors and tower.colors.base or PALETTE.blue
 	local accentColor = tower.colors and tower.colors.accent or PALETTE.gold
 
-	local function part(size, offset, color, material, shape)
+	local function part(size, offset, color, material, shape, rotation)
 		local piece = Instance.new("Part")
 		piece.Size = size
-		piece.CFrame = CFrame.new(offset)
+		piece.CFrame = CFrame.new(offset) * (rotation or CFrame.identity)
 		piece.Anchored = true
 		piece.CanCollide = false
 		piece.CanQuery = false
 		piece.CanTouch = false
 		piece.CastShadow = false
-		piece.Material = material or Enum.Material.SmoothPlastic
+		piece.Material = material or Enum.Material.Slate
 		piece.Color = color
 		piece.Transparency = 0.45
 		piece.Shape = shape or Enum.PartType.Block
@@ -13039,33 +13766,97 @@ local function buildPreviewParts(tower)
 		return piece
 	end
 
-	-- Footprint plate so the player can read which cell is occupied.
-	part(Vector3.new(6.4, 0.4, 6.4), Vector3.new(0, 0.2, 0), accentColor, Enum.Material.Neon)
+	-- Footprint ring and footing, so the ghost reads as the real tower.
+	part(
+		Vector3.new(0.12, 7.2, 7.2),
+		Vector3.new(0, 0.12, 0),
+		accentColor,
+		Enum.Material.Neon,
+		Enum.PartType.Cylinder,
+		CFrame.Angles(0, 0, math.rad(90))
+	)
+	part(Vector3.new(6.4, 0.8, 6.4), Vector3.new(0, 0.4, 0), baseColor, Enum.Material.Concrete)
 
+	local darkTrim = baseColor:Lerp(PALETTE.ink, 0.35)
 	local shape = tower.shape or "cube"
 	if shape == "tall" then
-		part(Vector3.new(2.6, 6, 2.6), Vector3.new(0, 3.4, 0), baseColor)
-		part(Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 6.9, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(2.8, 7, 2.8), Vector3.new(0, 4.6, 0), baseColor)
+		part(Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 9.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(0.6, 0.6, 3.4), Vector3.new(0, 9.0, -2.0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(1.2, 0.8, 1.2), Vector3.new(0, 9.8, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "twin" then
-		part(Vector3.new(1.8, 3.6, 1.8), Vector3.new(-1.5, 2.2, 0), baseColor)
-		part(Vector3.new(1.8, 3.6, 1.8), Vector3.new(1.5, 2.2, 0), baseColor)
-		part(Vector3.new(3.6, 0.8, 1), Vector3.new(0, 4.2, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(2, 4.6, 2), Vector3.new(-1.8, 3.3, 0), baseColor)
+		part(Vector3.new(2, 4.6, 2), Vector3.new(1.8, 3.3, 0), baseColor)
+		part(Vector3.new(4.2, 0.8, 2.4), Vector3.new(0, 6.7, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(4.6, 0.4, 2.6), Vector3.new(0, 7.2, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "ring" then
-		part(Vector3.new(3, 1, 3), Vector3.new(0, 0.9, 0), baseColor)
-		part(Vector3.new(4.4, 0.6, 4.4), Vector3.new(0, 2.2, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(2.8, 3.4, 2.8), Vector3.new(0, 2.5, 0), baseColor)
+		for index = 1, 6 do
+			local angle = (index / 6) * math.pi * 2
+			part(
+				Vector3.new(1, 1, 1),
+				Vector3.new(math.cos(angle) * 2.6, 3.3, math.sin(angle) * 2.6),
+				accentColor,
+				Enum.Material.Neon
+			)
+		end
+		part(Vector3.new(1.4, 0.6, 1.4), Vector3.new(0, 5.3, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "spike" then
-		part(Vector3.new(2.2, 4, 2.2), Vector3.new(0, 2.4, 0), baseColor)
-		part(Vector3.new(1, 2.4, 1), Vector3.new(0, 5.6, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
+		part(Vector3.new(2.6, 2, 2.6), Vector3.new(0, 4.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(1.2, 2.6, 1.2), Vector3.new(0, 7.4, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "orb" then
-		part(Vector3.new(3.2, 3.2, 3.2), Vector3.new(0, 2.2, 0), baseColor, nil, Enum.PartType.Ball)
-		part(Vector3.new(1.1, 1.1, 1.1), Vector3.new(0, 4.4, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
+		part(Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
+		part(Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
 	else -- cube
-		part(Vector3.new(3.4, 3, 3.4), Vector3.new(0, 1.9, 0), baseColor)
-		part(Vector3.new(1.4, 1.4, 1.4), Vector3.new(0, 4, 0), accentColor, Enum.Material.Neon)
+		part(Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
+		part(Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, Enum.Material.Metal)
+		part(Vector3.new(0.8, 0.8, 3.2), Vector3.new(0, 5.0, -1.9), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 6.0, 0), accentColor, Enum.Material.Neon)
 	end
 
 	model.Parent = Workspace
 	return model
+end
+
+-- A thin ring at the tower's reach. It exists only while a tower is selected
+-- for placement, and it is destroyed with the ghost, so it never stays behind.
+local reachRing = nil
+
+local function destroyReachRing()
+	if reachRing then
+		reachRing:Destroy()
+		reachRing = nil
+	end
+end
+
+local function showReachRing(tower, top)
+	if not tower or not top then
+		destroyReachRing()
+		return nil
+	end
+	local range = tonumber(tower.range) or 14
+	local diameter = math.max(6, range * 2)
+	local ring = reachRing
+	if not ring or not ring.Parent then
+		ring = Instance.new("Part")
+		ring.Name = "PRTD_ReachRing"
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Material = Enum.Material.Neon
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Transparency = 0.65
+		ring.Parent = Workspace
+		reachRing = ring
+	end
+	ring.Size = Vector3.new(0.18, diameter, diameter)
+	ring.Color = (tower.colors and tower.colors.accent) or PALETTE.gold
+	ring.CFrame = CFrame.new(top + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	return ring
 end
 
 local function destroyPreview()
@@ -13077,6 +13868,7 @@ local function destroyPreview()
 		highlightPart:Destroy()
 		highlightPart = nil
 	end
+	destroyReachRing()
 end
 
 local function ensureHighlight()
@@ -13120,6 +13912,7 @@ local function showOnCell(cell)
 		previewModel = buildPreviewParts(tower)
 	end
 	previewModel:PivotTo(CFrame.new(top))
+	showReachRing(tower, top)
 
 	local free = cellIsFree(cell, occupiedKeys())
 	local affordable = canAfford(tower)
@@ -13133,8 +13926,14 @@ local function showOnCell(cell)
 	for _, piece in ipairs(previewModel:GetDescendants()) do
 		if piece:IsA("BasePart") then
 			-- Keep accents readable, only shift base parts toward the validity tint.
+			-- The untinted colour is stored once, so repeated moves do not fade it.
 			if piece.Material ~= Enum.Material.Neon then
-				piece.Color = color:Lerp(piece.Color, 0.35)
+				local original = piece:GetAttribute("PreviewColor")
+				if typeof(original) ~= "Color3" then
+					original = piece.Color
+					piece:SetAttribute("PreviewColor", original)
+				end
+				piece.Color = color:Lerp(original, 0.35)
 			end
 		end
 	end
@@ -13178,6 +13977,9 @@ local function cellAtScreenPoint(position)
 	end
 	if highlightPart then
 		table.insert(exclude, highlightPart)
+	end
+	if reachRing then
+		table.insert(exclude, reachRing)
 	end
 	params.FilterDescendantsInstances = exclude
 
@@ -13516,7 +14318,7 @@ return Placement
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="57">
+          <Item class="ModuleScript" referent="58">
             <Properties>
               <string name="Name">Quests</string>
               <string name="Source"><![CDATA[--[[
@@ -13711,7 +14513,7 @@ return Quests
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="58">
+          <Item class="ModuleScript" referent="59">
             <Properties>
               <string name="Name">RollScreen</string>
               <string name="Source"><![CDATA[--[[
@@ -14301,7 +15103,7 @@ return RollScreen
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="59">
+          <Item class="ModuleScript" referent="60">
             <Properties>
               <string name="Name">Screens</string>
               <string name="Source"><![CDATA[--[[
@@ -14416,7 +15218,7 @@ return Screens
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="60">
+          <Item class="ModuleScript" referent="61">
             <Properties>
               <string name="Name">Settings</string>
               <string name="Source"><![CDATA[--[[
@@ -14622,7 +15424,7 @@ return Panel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="61">
+          <Item class="ModuleScript" referent="62">
             <Properties>
               <string name="Name">Sheet</string>
               <string name="Source"><![CDATA[--[[
@@ -14873,7 +15675,7 @@ return Sheet
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="62">
+          <Item class="ModuleScript" referent="63">
             <Properties>
               <string name="Name">Shop</string>
               <string name="Source"><![CDATA[--[[
@@ -15277,7 +16079,7 @@ return Shop
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="63">
+          <Item class="ModuleScript" referent="64">
             <Properties>
               <string name="Name">State</string>
               <string name="Source"><![CDATA[--[[
@@ -15292,7 +16094,7 @@ return require(script.Parent.Parent:WaitForChild("State"))
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="64">
+          <Item class="ModuleScript" referent="65">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--[[
@@ -15820,7 +16622,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="65">
+          <Item class="ModuleScript" referent="66">
             <Properties>
               <string name="Name">TowerPanel</string>
               <string name="Source"><![CDATA[--[[
@@ -16503,7 +17305,7 @@ return TowerPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="66">
+          <Item class="ModuleScript" referent="67">
             <Properties>
               <string name="Name">Tutorial</string>
               <string name="Source"><![CDATA[--[[
@@ -16717,15 +17519,15 @@ return Tutorial
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="67">
+  <Item class="Workspace" referent="68">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-500</float>
       <float name="Gravity">196.2</float>
       <bool name="NeedsPivotMigration">false</bool>
-      <bool name="StreamingEnabled">false</bool>
+      <bool name="StreamingEnabled">true</bool>
     </Properties>
-    <Item class="Part" referent="68">
+    <Item class="Part" referent="69">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -16744,9 +17546,9 @@ return Tutorial
           <R21>0</R21>
           <R22>1</R22>
         </CoordinateFrame>
-        <Color3uint8 name="Color3uint8">10724005</Color3uint8>
+        <Color3uint8 name="Color3uint8">1447966</Color3uint8>
         <bool name="Locked">true</bool>
-        <token name="Material">256</token>
+        <token name="Material">800</token>
         <Vector3 name="size">
           <X>2048</X>
           <Y>16</Y>
@@ -16755,7 +17557,7 @@ return Tutorial
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="69">
+    <Item class="SpawnLocation" referent="70">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

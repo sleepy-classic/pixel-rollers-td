@@ -173,21 +173,43 @@ function Kit.button(parent, props)
 	local scale = Kit.make("UIScale", { Scale = 1 })
 	scale.Parent = button
 
-	local function hovered(on)
+	local isHovered = false
+	local isPressed = false
+
+	-- Hover colour for the kind, and the resting colour when neither hovered
+	-- nor pressed. Pressed gold goes darker so the tap reads on a phone.
+	local function hoverColor(on)
 		if kind == "gold" then
-			TweenService:Create(button, TweenInfo.new(0.12), {
-				BackgroundColor3 = on and colors.gold:Lerp(Color3.new(1, 1, 1), 0.18) or baseColor,
-			}):Play()
-		else
-			TweenService:Create(button, TweenInfo.new(0.12), {
-				BackgroundColor3 = on and colors.panelLight:Lerp(colors.gold, 0.16) or baseColor,
-			}):Play()
+			return on and colors.gold:Lerp(Color3.new(1, 1, 1), 0.18) or baseColor
 		end
+		return on and colors.panelLight:Lerp(colors.gold, 0.16) or baseColor
 	end
 
+	local function pressColor()
+		if kind == "gold" then
+			return baseColor:Lerp(colors.goldDark, 0.7)
+		end
+		return baseColor:Lerp(colors.ink, 0.3)
+	end
+
+	local function hovered(on)
+		isHovered = on
+		if isPressed then
+			return
+		end
+		TweenService:Create(button, TweenInfo.new(0.12), {
+			BackgroundColor3 = hoverColor(on),
+		}):Play()
+	end
+
+	-- Pressed: darker gold plus a 0.95 shrink. Release blends back in 0.1 s to
+	-- the hover colour (or the resting colour) - colour and UIScale only.
 	local function pressed(on)
-		TweenService:Create(scale, TweenInfo.new(0.08), { Scale = on and 0.95 or 1 }):Play()
-		button.BackgroundTransparency = on and 0.12 or 0
+		isPressed = on
+		TweenService:Create(scale, TweenInfo.new(on and 0.08 or 0.1), { Scale = on and 0.95 or 1 }):Play()
+		TweenService:Create(button, TweenInfo.new(on and 0.06 or 0.1), {
+			BackgroundColor3 = on and pressColor() or hoverColor(isHovered),
+		}):Play()
 	end
 
 	-- Hover and press are colour and size only. No sound properties are set on

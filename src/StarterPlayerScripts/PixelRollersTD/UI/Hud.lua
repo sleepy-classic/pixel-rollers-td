@@ -19,6 +19,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
 
 local UI = script.Parent
 local Theme = require(UI:WaitForChild("Theme"))
@@ -52,6 +53,98 @@ local cardKey = ""
 local started = false
 
 Hud.defaultButton = nil
+
+-- ------------------------------------------------------------------- motion --
+-- Short motion only: UIScale pulses and colour flashes. No size, position or
+-- anchor is touched here, so the phone layout cannot shift.
+local lastWave = nil
+local lastRunning = nil
+local lastTowerCount = nil
+local lastBaseHp = nil
+
+local function pulse(button)
+	if not button or not button.Parent then
+		return
+	end
+	pcall(function()
+		local scale = button:FindFirstChildOfClass("UIScale")
+		if not scale then
+			scale = Instance.new("UIScale")
+			scale.Parent = button
+		end
+		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 1.06,
+		}):Play()
+		task.delay(0.12, function()
+			pcall(function()
+				TweenService:Create(scale, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Scale = 1,
+				}):Play()
+			end)
+		end)
+	end)
+end
+
+-- Effects is a sibling module one level up (UI/../Effects). A missing module or
+-- a missing screenFlash must never raise an error here.
+local effectsModule = nil
+local function getEffects()
+	if effectsModule ~= nil then
+		return effectsModule or nil
+	end
+	local parent = script.Parent and script.Parent.Parent
+	local candidates = {
+		parent and parent:FindFirstChild("Effects"),
+		script.Parent and script.Parent:FindFirstChild("Effects"),
+	}
+	for _, module in ipairs(candidates) do
+		if module then
+			local ok, required = pcall(require, module)
+			if ok and type(required) == "table" then
+				effectsModule = required
+				return effectsModule
+			end
+		end
+	end
+	effectsModule = false
+	return nil
+end
+
+local function baseHitFlash(hp)
+	local effects = getEffects()
+	if effects and type(effects.screenFlash) == "function" then
+		pcall(effects.screenFlash, Kit.colors.red)
+	end
+	pcall(function()
+		if not heartText then
+			return
+		end
+		heartText.TextColor3 = Color3.fromRGB(255, 120, 120)
+		task.delay(0.25, function()
+			pcall(function()
+				if not heartText then
+					return
+				end
+				heartText.TextColor3 = (hp or 0) <= 4 and Kit.colors.red or Kit.colors.white
+			end)
+		end)
+	end)
+end
+
+local function popTowerCard(towerId)
+	if not towerId then
+		return
+	end
+	for _, card in ipairs(cardButtons) do
+		local ok, id = pcall(function()
+			return card:GetAttribute("TowerId")
+		end)
+		if ok and id == towerId then
+			pulse(card)
+			return
+		end
+	end
+end
 
 -- ------------------------------------------------------------------ helpers --
 local function towerById(towerId)
@@ -335,6 +428,10 @@ local function buildCards(state)
 			})
 		end
 
+		pcall(function()
+			-- Remember which tower this card shows, so a placement can pop it.
+			card:SetAttribute("TowerId", towerId)
+		end)
 		table.insert(cardButtons, card)
 	end
 
@@ -373,6 +470,42 @@ local function refresh(state)
 	end
 
 	buildCards(state)
+
+	-- Motion, from the previous snapshot. A first snapshot sets the counters and
+	-- pops nothing.
+	local towerCount = 0
+	local newestTowerId = nil
+	if match and type(match.towers) == "table" then
+		towerCount = #match.towers
+		local newest = match.towers[towerCount]
+		if type(newest) == "table" then
+			newestTowerId = newest.towerId or newest.id
+		end
+	end
+	local running = match ~= nil and match.running == true
+	local wave = tonumber(match and match.wave) or 0
+	local baseHp = match and tonumber(match.baseHp) or nil
+
+	if lastRunning ~= nil then
+		if running and lastRunning ~= true then
+			pulse(startButton)
+		elseif wave > (lastWave or 0) then
+			pulse(startButton)
+		end
+		if towerCount > (lastTowerCount or 0) then
+			popTowerCard(newestTowerId)
+		end
+		if baseHp and lastBaseHp and baseHp < lastBaseHp then
+			baseHitFlash(baseHp)
+		end
+	end
+
+	lastRunning = running
+	lastWave = wave
+	lastTowerCount = towerCount
+	if baseHp then
+		lastBaseHp = baseHp
+	end
 end
 
 -- -------------------------------------------------------------------- build --

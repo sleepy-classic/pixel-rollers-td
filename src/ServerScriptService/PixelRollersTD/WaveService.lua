@@ -175,46 +175,146 @@ local function ensureEnemyFolder()
 	return enemyFolder
 end
 
--- Build one chunky pixel enemy: body cube, neon eye strip, optional shield
--- bubble and a billboard health bar. Anchored + non-collidable, so it is pure
--- presentation and costs no physics.
+-- Enemy classes are read from data that already exists (size, armor, flying,
+-- stealth, ability, boss). No new gameplay fields, no balance change.
+local function enemyClass(def)
+	local size = def.size or Vector3.new(1.6, 1.6, 1.6)
+	local id = tostring(def.id or "")
+	if def.isBoss == true or def.boss == true or string.match(id, "^boss") then
+		return "boss"
+	end
+	if def.flying == true then
+		return "flyer"
+	end
+	if def.ability == "heal" then
+		return "mender"
+	end
+	if def.stealth == true then
+		return "shade"
+	end
+	if (def.armor or 0) >= 2 or size.X >= 2.2 then
+		return "heavy"
+	end
+	return "runner"
+end
+
+-- Build one readable pixel enemy: body, head, one neon accent, plus a few class
+-- parts (shoulders, wings, hood, fin), the existing shield bubble, the boss
+-- crown and a billboard health bar. Every part is anchored and non-collidable,
+-- so this is pure presentation. Worst case is 9 parts per model: the pool
+-- reuses them, nothing is created per spawn.
 local function buildEnemyModel(def)
 	local model = Instance.new("Model")
 	model.Name = "Enemy_" .. tostring(def.id)
 
+	local class = enemyClass(def)
 	local size = def.size or Vector3.new(1.6, 1.6, 1.6)
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = size
-	body.Color = (def.colors and def.colors.base) or Color3.fromRGB(220, 80, 80)
-	body.Material = Enum.Material.SmoothPlastic
-	body.Anchored = true
-	body.CanCollide = false
-	body.CanQuery = false
-	body.CanTouch = false
-	body.TopSurface = Enum.SurfaceType.Smooth
-	body.BottomSurface = Enum.SurfaceType.Smooth
-	body.Parent = model
+	local baseColor = (def.colors and def.colors.base) or Color3.fromRGB(220, 80, 80)
+	local accent = (def.colors and def.colors.accent) or Color3.fromRGB(255, 240, 200)
+	local heavy = class == "heavy" or class == "boss"
+	local bodyMaterial = heavy and Enum.Material.Metal or Enum.Material.Slate
+
+	local function part(name, partSize, offset, color, material, transparency)
+		local piece = Instance.new("Part")
+		piece.Name = name
+		piece.Size = partSize
+		piece.Color = color
+		piece.Material = material or bodyMaterial
+		piece.Anchored = true
+		piece.CanCollide = false
+		piece.CanQuery = false
+		piece.CanTouch = false
+		piece.CastShadow = false
+		piece.TopSurface = Enum.SurfaceType.Smooth
+		piece.BottomSurface = Enum.SurfaceType.Smooth
+		piece.Transparency = transparency or 0
+		piece.CFrame = CFrame.new(offset)
+		piece.Parent = model
+		return piece
+	end
+
+	local body = part("Body", size, Vector3.zero, baseColor, bodyMaterial)
 	model.PrimaryPart = body
 
-	local eye = Instance.new("Part")
-	eye.Name = "Eye"
-	eye.Size = Vector3.new(size.X * 0.66, size.Y * 0.16, 0.14)
-	eye.Color = (def.colors and def.colors.accent) or Color3.fromRGB(255, 240, 200)
-	eye.Material = Enum.Material.Neon
-	eye.Anchored = true
-	eye.CanCollide = false
-	eye.CanQuery = false
-	eye.CanTouch = false
-	eye.CFrame = CFrame.new(0, size.Y * 0.12, -size.Z * 0.5)
-	eye.Parent = model
+	-- Head sits on the body with a small overlap so it reads as one shape.
+	local headSize = Vector3.new(size.X * 0.66, size.Y * 0.42, size.Z * 0.66)
+	local headY = size.Y * 0.5 + headSize.Y * 0.5 - 0.15
+	local head = part("Head", headSize, Vector3.new(0, headY, 0), baseColor:Lerp(Color3.new(1, 1, 1), 0.08), bodyMaterial)
+
+	-- The one coloured accent: a neon visor strip on the front of the head.
+	part(
+		"Eye",
+		Vector3.new(headSize.X * 0.74, headSize.Y * 0.26, 0.16),
+		Vector3.new(0, headY, -headSize.Z * 0.5 - 0.02),
+		accent,
+		Enum.Material.Neon
+	)
+
+	if class == "heavy" or class == "boss" then
+		local shoulderSize = Vector3.new(size.X * 0.30, size.Y * 0.34, size.Z * 0.86)
+		part("ShoulderL", shoulderSize, Vector3.new(-size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
+		part("ShoulderR", shoulderSize, Vector3.new(size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
+	end
+
+	if class == "boss" then
+		-- A glowing core on the chest, so a boss reads at a glance.
+		part(
+			"Core",
+			Vector3.new(size.X * 0.34, size.X * 0.34, 0.24),
+			Vector3.new(0, 0, -size.Z * 0.5 - 0.02),
+			accent,
+			Enum.Material.Neon
+		)
+	elseif class == "mender" then
+		-- Hood and a soft glow orb: the healer silhouette.
+		part(
+			"Hood",
+			Vector3.new(headSize.X * 1.18, headSize.Y * 0.6, headSize.Z * 1.18),
+			Vector3.new(0, headY + headSize.Y * 0.36, 0.08),
+			baseColor:Lerp(Color3.new(0, 0, 0), 0.18)
+		)
+		part(
+			"Glow",
+			Vector3.new(size.X * 0.26, size.X * 0.26, 0.22),
+			Vector3.new(0, 0, -size.Z * 0.5 - 0.02),
+			accent,
+			Enum.Material.Neon
+		)
+	elseif class == "shade" then
+		-- A thin cloak plate behind the body.
+		part(
+			"Cloak",
+			Vector3.new(size.X * 0.95, size.Y * 0.92, 0.22),
+			Vector3.new(0, 0, size.Z * 0.55),
+			baseColor:Lerp(Color3.new(0, 0, 0), 0.1),
+			Enum.Material.Slate,
+			0.15
+		)
+	elseif class == "flyer" then
+		-- Two glass wings, held out from the body.
+		local wingSize = Vector3.new(size.X * 0.85, 0.18, size.Z * 0.55)
+		local left = part("WingL", wingSize, Vector3.new(-size.X * 0.82, 0.2, 0.1), accent, Enum.Material.Glass, 0.35)
+		local right = part("WingR", wingSize, Vector3.new(size.X * 0.82, 0.2, 0.1), accent, Enum.Material.Glass, 0.35)
+		left.CFrame = left.CFrame * CFrame.Angles(0, 0, math.rad(16))
+		right.CFrame = right.CFrame * CFrame.Angles(0, 0, math.rad(-16))
+	else
+		-- Runner: a small speed fin on the back.
+		part(
+			"Fin",
+			Vector3.new(0.22, size.Y * 0.5, size.Z * 0.85),
+			Vector3.new(0, size.Y * 0.1, size.Z * 0.58),
+			accent,
+			Enum.Material.Metal,
+			0.15
+		)
+	end
 
 	local shield = Instance.new("Part")
 	shield.Name = "Shield"
 	shield.Shape = Enum.PartType.Ball
 	shield.Size = size * 1.35
 	shield.Color = Color3.fromRGB(130, 210, 255)
-	shield.Material = Enum.Material.Neon
+	shield.Material = Enum.Material.ForceField
 	shield.Anchored = true
 	shield.CanCollide = false
 	shield.CanQuery = false
@@ -226,7 +326,7 @@ local function buildEnemyModel(def)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HealthBar"
 	gui.Size = UDim2.fromOffset(HEALTH_BAR_WIDTH, 7)
-	gui.StudsOffset = Vector3.new(0, size.Y * 0.85 + 0.4, 0)
+	gui.StudsOffset = Vector3.new(0, headY + headSize.Y * 0.7 + 0.6, 0)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 180
 	gui.LightInfluence = 0
@@ -256,8 +356,14 @@ local function buildEnemyModel(def)
 	bossCrown.CanCollide = false
 	bossCrown.CanQuery = false
 	bossCrown.CanTouch = false
-	bossCrown.CFrame = CFrame.new(0, size.Y * 0.6, 0)
+	bossCrown.CFrame = CFrame.new(0, headY + headSize.Y * 0.6, 0)
+	bossCrown.Transparency = 1
 	bossCrown.Parent = model
+
+	-- Stored so the spawn path can keep the head in step with the body.
+	if head then
+		model:SetAttribute("HeadY", headY)
+	end
 
 	return model
 end
@@ -268,6 +374,10 @@ local function resetEnemyModel(model)
 	local body = model:FindFirstChild("Body")
 	if body then
 		body.Transparency = 0
+	end
+	local head = model:FindFirstChild("Head")
+	if head then
+		head.Transparency = 0
 	end
 	local shield = model:FindFirstChild("Shield")
 	if shield then
@@ -345,11 +455,15 @@ local function advanceEnemy(enemy, delta)
 	end
 end
 
-local function modifyVisualFor(def, body, shield, crown)
+local function modifyVisualFor(def, body, shield, crown, head)
 	if body then
 		body.Color = (def.colors and def.colors.base) or body.Color
 		body.Transparency = def.stealth and STEALTH_ALPHA or 0
 		body.Size = def.size or body.Size
+	end
+	if head then
+		-- A stealth enemy fades as a whole shape, not just its body.
+		head.Transparency = def.stealth and STEALTH_ALPHA or 0
 	end
 	if crown then
 		crown.Transparency = def.boss and 0 or 1
@@ -447,6 +561,7 @@ local function spawnEnemy(match, enemyId, opts)
 	}
 
 	local body = model:FindFirstChild("Body")
+	local head = model:FindFirstChild("Head")
 	local shield = model:FindFirstChild("Shield")
 	local crown = model:FindFirstChild("Crown")
 	local gui = body and body:FindFirstChild("HealthBar")
@@ -456,7 +571,7 @@ local function spawnEnemy(match, enemyId, opts)
 	enemy.shieldModel = shield
 	enemy.healthFill = fill
 
-	modifyVisualFor(def, body, shield, crown)
+	modifyVisualFor(def, body, shield, crown, head)
 	if fill then
 		fill.Size = UDim2.fromScale(1, 1)
 		fill.BackgroundColor3 = enemy.isBoss and Color3.fromRGB(255, 130, 96) or Color3.fromRGB(96, 226, 130)
@@ -570,6 +685,16 @@ function WaveService.hurt(enemy, amount, source, opts)
 	if enemy.health <= 0 then
 		enemy.health = 0
 		enemy.alive = false
+		-- One small event per kill: the client turns it into flying pieces.
+		if enemy.owner then
+			local colors = enemy.def and enemy.def.colors or {}
+			waveEvent(enemy.owner, {
+				kind = "death",
+				pos = enemy.position,
+				color = colors.accent or colors.base,
+				boss = enemy.isBoss == true,
+			})
+		end
 		-- Kill credit belongs to the tower that landed the blow.
 		if source and type(source.kills) == "number" then
 			source.kills = source.kills + 1

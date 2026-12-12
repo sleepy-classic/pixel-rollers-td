@@ -73,24 +73,31 @@ local function cellPart(mapInstance, cellKey)
 end
 
 -- ------------------------------------------------------------------ building --
--- Build one tower model out of a few flat-colour parts. Shapes are deliberately
--- chunky so the pixel look reads at a distance on a phone screen.
+-- Build one tower model: a ringed pad, a footing, a body, a head or barrel,
+-- and one glowing accent. Chunky blocks keep the pixel look; real Materials
+-- (Concrete, Metal, Slate, Neon) stop it reading as flat plastic. Shapes stay
+-- under 16 parts, so ten towers on screen stay cheap.
 local function buildTowerModel(record)
 	local tower = record.base
 	local colors = tower.colors or {}
 	local baseColor = colors.base or Color3.fromRGB(120, 124, 146)
 	local accent = colors.accent or Config.Palette.gold
+	local bodyMaterial = Enum.Material.Slate
+	local baseMaterial = Enum.Material.Concrete
+	local metalMaterial = Enum.Material.Metal
 	if record.shiny then
 		-- Golden variant: everything turns metal and gold.
 		baseColor = Color3.fromRGB(226, 178, 62)
 		accent = Color3.fromRGB(255, 246, 200)
+		bodyMaterial = Enum.Material.Metal
+		baseMaterial = Enum.Material.Metal
 	end
 
 	local model = Instance.new("Model")
 	model.Name = "Tower_" .. tostring(tower.id)
 
 	local origin = record.position
-	local function part(name, size, offset, color, material)
+	local function part(name, size, offset, color, material, shape, rotation)
 		local piece = Instance.new("Part")
 		piece.Name = name
 		piece.Anchored = true
@@ -98,58 +105,97 @@ local function buildTowerModel(record)
 		piece.CanQuery = false
 		piece.CanTouch = false
 		piece.CastShadow = false
-		piece.Material = material or Enum.Material.SmoothPlastic
+		piece.Material = material or bodyMaterial
 		piece.Color = color
 		piece.Size = size
+		piece.Shape = shape or Enum.PartType.Block
 		piece.TopSurface = Enum.SurfaceType.Smooth
 		piece.BottomSurface = Enum.SurfaceType.Smooth
-		piece.CFrame = CFrame.new(origin + offset)
+		piece.CFrame = CFrame.new(origin + offset) * (rotation or CFrame.identity)
 		piece.Parent = model
 		return piece
 	end
 
-	-- Every tower stands on the same plinth so the grid stays readable.
-	local plinth = part("Plinth", Vector3.new(6.4, 0.8, 6.4), Vector3.new(0, 0.4, 0), baseColor:lerp(Config.Palette.ink, 0.45))
+	-- A flat ring on the pad, so the tower visibly stands on its own plate.
+	part(
+		"PadRing",
+		Vector3.new(0.12, 7.2, 7.2),
+		Vector3.new(0, 0.1, 0),
+		accent,
+		Enum.Material.Neon,
+		Enum.PartType.Cylinder,
+		CFrame.Angles(0, 0, math.rad(90))
+	)
 
+	-- Shared footing: concrete base plus a metal step.
+	local plinth = part(
+		"Plinth",
+		Vector3.new(6.4, 0.8, 6.4),
+		Vector3.new(0, 0.4, 0),
+		baseColor:Lerp(Config.Palette.ink, 0.45),
+		baseMaterial
+	)
+	part(
+		"BaseStep",
+		Vector3.new(5.2, 0.5, 5.2),
+		Vector3.new(0, 0.85, 0),
+		baseColor:Lerp(Config.Palette.ink, 0.2),
+		metalMaterial
+	)
+
+	local darkTrim = baseColor:Lerp(Config.Palette.ink, 0.35)
 	local shape = tower.shape or "cube"
-	local top
 	if shape == "tall" then
-		part("Body", Vector3.new(3, 7, 3), Vector3.new(0, 4.3, 0), baseColor)
-		top = part("Crown", Vector3.new(2.2, 1.4, 2.2), Vector3.new(0, 8.4, 0), accent, Enum.Material.Neon)
+		part("Body", Vector3.new(2.8, 7, 2.8), Vector3.new(0, 4.6, 0), baseColor)
+		part("Shoulder", Vector3.new(3.4, 0.8, 3.4), Vector3.new(0, 8.0, 0), darkTrim, metalMaterial)
+		part("Head", Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 9.0, 0), baseColor, metalMaterial)
+		part("Barrel", Vector3.new(0.6, 0.6, 3.4), Vector3.new(0, 9.0, -2.0), darkTrim, metalMaterial)
+		part("Crown", Vector3.new(1.2, 0.8, 1.2), Vector3.new(0, 9.8, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.2, 0.4, 0.3), Vector3.new(0, 9.0, -2.3), accent, Enum.Material.Neon)
 	elseif shape == "twin" then
-		part("BodyL", Vector3.new(2, 4.4, 2), Vector3.new(-1.6, 3, 0), baseColor)
-		part("BodyR", Vector3.new(2, 4.4, 2), Vector3.new(1.6, 3, 0), baseColor)
-		top = part("Crown", Vector3.new(4.6, 0.8, 2.4), Vector3.new(0, 5.4, 0), accent, Enum.Material.Neon)
+		part("BodyL", Vector3.new(2, 4.6, 2), Vector3.new(-1.8, 3.3, 0), baseColor)
+		part("BodyR", Vector3.new(2, 4.6, 2), Vector3.new(1.8, 3.3, 0), baseColor)
+		part("HeadL", Vector3.new(2.2, 1, 2.2), Vector3.new(-1.8, 6.1, 0), baseColor, metalMaterial)
+		part("HeadR", Vector3.new(2.2, 1, 2.2), Vector3.new(1.8, 6.1, 0), baseColor, metalMaterial)
+		part("Bridge", Vector3.new(4.2, 0.8, 2.4), Vector3.new(0, 6.7, 0), darkTrim, metalMaterial)
+		part("Crown", Vector3.new(4.6, 0.4, 2.6), Vector3.new(0, 7.2, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.4, 0.4, 0.3), Vector3.new(0, 6.1, -1.2), accent, Enum.Material.Neon)
 	elseif shape == "ring" then
-		part("Core", Vector3.new(2.6, 3, 2.6), Vector3.new(0, 2.3, 0), baseColor)
-		for index = 1, 8 do
-			local angle = (index / 8) * math.pi * 2
+		part("Core", Vector3.new(2.8, 3.4, 2.8), Vector3.new(0, 2.5, 0), baseColor)
+		for index = 1, 6 do
+			local angle = (index / 6) * math.pi * 2
 			part(
 				"Ring" .. index,
 				Vector3.new(1, 1, 1),
-				Vector3.new(math.cos(angle) * 2.6, 3.4, math.sin(angle) * 2.6),
+				Vector3.new(math.cos(angle) * 2.6, 3.3, math.sin(angle) * 2.6),
 				accent,
 				Enum.Material.Neon
 			)
 		end
-		top = part("Crown", Vector3.new(1.4, 1.4, 1.4), Vector3.new(0, 4.4, 0), accent, Enum.Material.Neon)
+		part("Head", Vector3.new(2.2, 1, 2.2), Vector3.new(0, 4.7, 0), baseColor, metalMaterial)
+		part("Crown", Vector3.new(1.4, 0.6, 1.4), Vector3.new(0, 5.3, 0), accent, Enum.Material.Neon)
 	elseif shape == "spike" then
 		part("Body", Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
-		part("Body2", Vector3.new(2.4, 2, 2.4), Vector3.new(0, 4, 0), baseColor)
-		top = part("Crown", Vector3.new(1.2, 2.4, 1.2), Vector3.new(0, 6.2, 0), accent, Enum.Material.Neon)
+		part("Body2", Vector3.new(2.6, 2, 2.6), Vector3.new(0, 4.0, 0), baseColor, metalMaterial)
+		part("Head", Vector3.new(1.8, 1.4, 1.8), Vector3.new(0, 5.7, 0), baseColor, metalMaterial)
+		part("Crown", Vector3.new(1.2, 2.6, 1.2), Vector3.new(0, 7.4, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.2, 0.4, 0.3), Vector3.new(0, 5.2, -1.2), accent, Enum.Material.Neon)
+		part("FinL", Vector3.new(0.5, 1.2, 1.6), Vector3.new(-2.0, 4.0, 0), accent, Enum.Material.Neon)
+		part("FinR", Vector3.new(0.5, 1.2, 1.6), Vector3.new(2.0, 4.0, 0), accent, Enum.Material.Neon)
 	elseif shape == "orb" then
 		part("Body", Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
-		part("Body2", Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), baseColor)
-		part("Body3", Vector3.new(3.4, 1.4, 3.4), Vector3.new(0, 4.5, 0), baseColor)
-		top = part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.8, 0), accent, Enum.Material.Neon)
+		part("Body2", Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, metalMaterial)
+		part("Head", Vector3.new(3.4, 1.4, 3.4), Vector3.new(0, 4.5, 0), baseColor, metalMaterial)
+		part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accent, Enum.Material.Neon, Enum.PartType.Ball)
+		part("FinL", Vector3.new(0.6, 1, 2), Vector3.new(-2.2, 3.2, 0), accent, Enum.Material.Neon)
+		part("FinR", Vector3.new(0.6, 1, 2), Vector3.new(2.2, 3.2, 0), accent, Enum.Material.Neon)
 	else -- cube
 		part("Body", Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
-		top = part("Crown", Vector3.new(2.2, 1.4, 2.2), Vector3.new(0, 5, 0), accent, Enum.Material.Neon)
+		part("Head", Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, metalMaterial)
+		part("Barrel", Vector3.new(0.8, 0.8, 3.2), Vector3.new(0, 5.0, -1.9), darkTrim, metalMaterial)
+		part("Crown", Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 6.0, 0), accent, Enum.Material.Neon)
+		part("Eye", Vector3.new(1.8, 0.7, 0.4), Vector3.new(0, 4.8, -2.25), accent, Enum.Material.Neon)
 	end
-
-	-- A small neon eye so every tower faces the same way and looks alive.
-	local eye = part("Eye", Vector3.new(1.8, 0.7, 0.4), Vector3.new(0, top.Position.Y - origin.Y - 1.1, -2.05), accent, Enum.Material.Neon)
-	eye.CFrame = CFrame.new(eye.Position)
 
 	model.PrimaryPart = plinth
 	model:SetAttribute("Uid", record.uid)

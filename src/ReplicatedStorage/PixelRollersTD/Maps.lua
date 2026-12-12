@@ -290,6 +290,17 @@ Maps.list = {
 			sky = Color3.fromRGB(14, 18, 40),
 			fog = Color3.fromRGB(20, 34, 62),
 			tree = Color3.fromRGB(40, 90, 96),
+			-- Dusk purple with a low fog bank: the neon map reads at night.
+			mood = {
+				ambient = Color3.fromRGB(52, 48, 78),
+				outdoorAmbient = Color3.fromRGB(104, 92, 140),
+				clock = 18.2,
+				fogStart = 160,
+				fogEnd = 760,
+				atmosphereColor = Color3.fromRGB(104, 84, 138),
+				atmosphereDensity = 0.38,
+				atmosphereHaze = 1.4,
+			},
 		},
 	}),
 
@@ -319,6 +330,17 @@ Maps.list = {
 			sky = Color3.fromRGB(60, 32, 70),
 			fog = Color3.fromRGB(120, 74, 120),
 			tree = Color3.fromRGB(120, 220, 170),
+			-- Bright daylight, thin haze, sugar-bright ambient.
+			mood = {
+				ambient = Color3.fromRGB(120, 110, 120),
+				outdoorAmbient = Color3.fromRGB(210, 200, 210),
+				clock = 13.5,
+				fogStart = 600,
+				fogEnd = 2600,
+				atmosphereColor = Color3.fromRGB(255, 232, 246),
+				atmosphereDensity = 0.22,
+				atmosphereHaze = 0.4,
+			},
 		},
 	}),
 
@@ -349,6 +371,17 @@ Maps.list = {
 			sky = Color3.fromRGB(36, 14, 14),
 			fog = Color3.fromRGB(80, 30, 20),
 			tree = Color3.fromRGB(120, 70, 40),
+			-- Dark red with heavy haze: the caldera swallows the light.
+			mood = {
+				ambient = Color3.fromRGB(52, 26, 20),
+				outdoorAmbient = Color3.fromRGB(92, 44, 34),
+				clock = 16.6,
+				fogStart = 120,
+				fogEnd = 620,
+				atmosphereColor = Color3.fromRGB(120, 52, 32),
+				atmosphereDensity = 0.45,
+				atmosphereHaze = 1.8,
+			},
 		},
 	}),
 }
