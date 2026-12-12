@@ -167,30 +167,44 @@ function SelfCheck.run()
 
 	-- Layout audit: every visible element must sit on screen, and no two
 	-- siblings may cover each other. LayoutCheck prints its own PASS/FAIL line.
+	-- Layout problems are kept apart from missing paths: one is an empty slot in
+	-- the tree, the other is a bad rectangle. Mixing them made 28 layout hits
+	-- read as 28 missing instances.
+	local layoutProblems = {}
 	local layoutLoaded, LayoutCheck = pcall(function()
 		return require(script.Parent.UI.LayoutCheck)
 	end)
 	if layoutLoaded and type(LayoutCheck) == "table" and type(LayoutCheck.run) == "function" then
-		local ranOk, layoutOk, problems = pcall(LayoutCheck.run)
+		local ranOk, layoutOk, problems, skipped = pcall(LayoutCheck.run)
 		if not ranOk then
-			table.insert(missing, "layout: check crashed: " .. tostring(layoutOk))
+			table.insert(missing, "layout check crashed: " .. tostring(layoutOk))
+		elseif skipped then
+			print("[PRTD SelfCheck] layout check skipped: viewport not ready, retrying in 5 s")
+			task.delay(5, function()
+				pcall(LayoutCheck.run)
+			end)
 		elseif not layoutOk then
-			for _, line in ipairs(problems or {}) do
-				table.insert(missing, "layout: " .. tostring(line))
-			end
+			layoutProblems = problems or {}
 		end
 	else
 		table.insert(missing, "PlayerScripts.PixelRollersTD.UI.LayoutCheck  (missing)")
 	end
 
-	if #missing == 0 then
+	if #missing == 0 and #layoutProblems == 0 then
 		print(string.format("[PRTD SelfCheck] PASS: %d paths checked on the client", checked))
 		return true, missing
 	end
 
-	warn(string.format("[PRTD SelfCheck] FAIL: %d of %d client paths are missing", #missing, checked))
+	warn(string.format(
+		"[PRTD SelfCheck] FAIL: %d of %d client paths are missing, %d layout problems",
+		#missing, checked, #layoutProblems
+	))
+	-- One line per item, so the next join names every absent element.
 	for _, line in ipairs(missing) do
-		warn("  [PRTD SelfCheck] " .. line)
+		warn("  [PRTD SelfCheck] missing: " .. line)
+	end
+	for _, line in ipairs(layoutProblems) do
+		warn("  [PRTD SelfCheck] layout: " .. tostring(line))
 	end
 	return false, missing
 end

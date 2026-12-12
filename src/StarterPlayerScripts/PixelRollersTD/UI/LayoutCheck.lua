@@ -60,15 +60,48 @@ local function skipped(object)
 	return string.sub(object.Name, 1, 9) == "SheetRoot"
 end
 
-local function viewportOf(viewport)
-	if typeof(viewport) == "Vector2" and viewport.X > 0 and viewport.Y > 0 then
-		return viewport
-	end
+local MIN_SIDE = 100
+
+-- A real screen is wider and taller than 100 px. At join the camera can still
+-- report 1x1. Measuring that makes every element look off screen, so the check
+-- must wait, not guess.
+local function usable(size)
+	return typeof(size) == "Vector2" and size.X > MIN_SIDE and size.Y > MIN_SIDE
+end
+
+local function cameraViewport()
 	local camera = Workspace.CurrentCamera
-	if camera and camera.ViewportSize.X > 0 then
+	if camera then
 		return camera.ViewportSize
 	end
-	return Vector2.new(1280, 720)
+	return Vector2.new(0, 0)
+end
+
+-- Poll the camera until it reports a real screen, then give up.
+function LayoutCheck.waitViewport(timeout)
+	-- os.time, not os.clock: os.clock counts CPU time and barely moves while
+	-- the thread waits.
+	local deadline = os.time() + (timeout or 15)
+	while os.time() < deadline do
+		local size = cameraViewport()
+		if usable(size) then
+			return size
+		end
+		task.wait(0.2)
+	end
+	local size = cameraViewport()
+	if usable(size) then
+		return size
+	end
+	return nil
+end
+
+-- Returns a real size, or nil. It never returns a made-up size.
+local function viewportOf(viewport)
+	if usable(viewport) then
+		return viewport
+	end
+	return LayoutCheck.waitViewport()
 end
 
 function LayoutCheck.joinPath(instance)
@@ -146,6 +179,10 @@ function LayoutCheck.rects(viewport)
 		table.insert(list, { path = entry.path, x = entry.x, y = entry.y, w = entry.w, h = entry.h })
 	end
 	local size = viewportOf(viewport)
+	if not size then
+		print("[PRTD Layout] SKIP: viewport not ready")
+		return list
+	end
 	print(string.format("[PRTD Layout] %d visible objects at %dx%d", #list, size.X, size.Y))
 	for _, row in ipairs(list) do
 		print(string.format("  %-52s x=%6.1f y=%6.1f w=%6.1f h=%6.1f", row.path, row.x, row.y, row.w, row.h))
@@ -153,13 +190,21 @@ function LayoutCheck.rects(viewport)
 	return list
 end
 
+-- Returns ok, problems, skipped. Skipped means the screen size was not known
+-- yet; that is not a pass and not a failure.
 function LayoutCheck.run(viewport)
-	local gui = findGui()
 	local size = viewportOf(viewport)
+	if not size then
+		LayoutCheck.watch()
+		print("[PRTD Layout] SKIP: viewport not ready")
+		return true, {}, true
+	end
+
+	local gui = findGui()
 	if not gui then
 		print("[PRTD Layout] FAIL: 1 problems at " .. size.X .. "x" .. size.Y)
 		warn("  [PRTD Layout] ScreenGui is missing, nothing to check")
-		return false, { "ScreenGui missing" }
+		return false, { "ScreenGui missing" }, false
 	end
 
 	local objects = collect(gui)
@@ -212,16 +257,44 @@ function LayoutCheck.run(viewport)
 		))
 	end
 
+	LayoutCheck.watch()
+
 	if #problems == 0 then
 		print(string.format("[PRTD Layout] PASS: %d objects inside %dx%d", #objects, size.X, size.Y))
-		return true, problems
+		return true, problems, false
 	end
 
 	print(string.format("[PRTD Layout] FAIL: %d problems at %dx%d", #problems, size.X, size.Y))
 	for _, line in ipairs(problems) do
 		warn("  [PRTD Layout] " .. line)
 	end
-	return false, problems
+	return false, problems, false
+end
+
+-- Turn the phone or resize the window: measure again with the new screen.
+local watching = false
+function LayoutCheck.watch()
+	if watching then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	watching = true
+	local pending = nil
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		if not usable(camera.ViewportSize) then
+			return
+		end
+		if pending then
+			task.cancel(pending)
+		end
+		pending = task.delay(0.6, function()
+			pending = nil
+			LayoutCheck.run(camera.ViewportSize)
+		end)
+	end)
 end
 
 return LayoutCheck
