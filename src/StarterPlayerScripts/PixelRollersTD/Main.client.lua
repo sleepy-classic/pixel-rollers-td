@@ -224,59 +224,103 @@ local cam = {
 	distance = 210,
 	focus = Vector3.new(0, 0, 0),
 	smoothedFocus = Vector3.new(0, 0, 0),
+	-- Set when the player zooms: a layout change must not fight their choice.
+	userZoomed = false,
 }
 
 local MIN_PITCH, MAX_PITCH = 24, 82
-local MIN_DISTANCE, MAX_DISTANCE = 90, 360
+local MIN_DISTANCE, MAX_DISTANCE = 90, 520
+local lastFocus = nil
+local lastBoardX, lastBoardY, lastBoardW = nil, nil, nil
 local rotateDrag = false
 local lastMouse = Vector2.zero
 local touches = {}
 local pinchSpread = 0
 local pinchCenter = nil
 local cachedFocus = nil
+local cachedBoardSize = nil
 local focusScanAt = 0
 
--- Finds where the player's own map is. The server marks it with a part that has
--- the MapOwner attribute (or a folder with OwnerUserId). If nothing is marked,
--- the local character is the best guess, then the world origin.
+-- Finds the player's own board and its size. The board folder carries
+-- OwnerUserId; its `Ground` part is the centre of the play area, which is the
+-- only correct camera focus. (The old code focused the base crystal, so the
+-- camera aimed past the board at the sky.) If no board exists yet, fall back
+-- to the match centre, then the character, then the origin.
+-- The board folder lives inside a maps folder under Workspace, not directly
+-- under it, so look one level deep on both.
+local function ownBoard()
+	local roots = { workspace }
+	for _, child in ipairs(workspace:GetChildren()) do
+		if child:IsA("Folder") then
+			table.insert(roots, child)
+		end
+	end
+	for _, parent in ipairs(roots) do
+		for _, object in ipairs(parent:GetChildren()) do
+			if (object:IsA("Folder") or object:IsA("Model"))
+				and object:GetAttribute("OwnerUserId") == player.UserId then
+				return object
+			end
+		end
+	end
+	return nil
+end
+
 local function findFocus()
 	local now = os.clock()
 	if now - focusScanAt < 1 then
 		if cachedFocus then
-			return cachedFocus
+			return cachedFocus, cachedBoardSize
 		end
 	else
 		focusScanAt = now
 		cachedFocus = nil
-		for _, object in ipairs(workspace:GetChildren()) do
-			if object:IsA("BasePart") and object:GetAttribute("MapOwner") == player.UserId then
-				cachedFocus = object.Position
-				break
-			end
-			if not cachedFocus and object:IsA("Folder") and object:GetAttribute("OwnerUserId") == player.UserId then
-				local base = object:FindFirstChild("Base", true) or object:FindFirstChild("Core", true)
-				if base and base:IsA("BasePart") then
-					cachedFocus = base.Position
+		cachedBoardSize = nil
+		-- Prefer the Ground slab: it is the centre of the path grid.
+		local board = ownBoard()
+		local ground = board and board:FindFirstChild("Ground")
+		if ground and ground:IsA("BasePart") then
+			cachedFocus = ground.Position
+			cachedBoardSize = math.max(ground.Size.X, ground.Size.Z)
+		end
+		-- Fallback for an older board: the marked base part.
+		if not cachedFocus then
+			for _, object in ipairs(workspace:GetChildren()) do
+				if object:IsA("BasePart") and object:GetAttribute("MapOwner") == player.UserId then
+					cachedFocus = object.Position
+					break
 				end
 			end
 		end
 		if cachedFocus then
-			return cachedFocus
+			return cachedFocus, cachedBoardSize
 		end
 	end
 
 	local snapshot = State.get()
 	local match = snapshot.match
 	if match and typeof(match.mapCenter) == "Vector3" then
-		return match.mapCenter
+		return match.mapCenter, 208
 	end
 
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if root then
-		return Vector3.new(root.Position.X, 0, root.Position.Z)
+		return Vector3.new(root.Position.X, 0, root.Position.Z), nil
 	end
-	return Vector3.new(0, 0, 0)
+	return Vector3.new(0, 0, 0), nil
+end
+
+-- Distance that keeps a square board of `boardSize` studs inside a screen
+-- band of width x height pixels. Uses the smaller of the vertical and
+-- horizontal half-angles, plus 6% margin.
+local function fitDistance(width, height, boardSize)
+	local vfov = math.rad(camera.FieldOfView)
+	local aspect = (height > 0) and (width / height) or 1
+	local hHalf = math.atan(math.tan(vfov / 2) * aspect)
+	local half = math.min(vfov / 2, hHalf)
+	local radius = boardSize * 0.5 * math.sqrt(2) * 1.06
+	return math.clamp(radius / math.max(0.1, math.sin(half)), MIN_DISTANCE, MAX_DISTANCE)
 end
 
 local function updateCamera(delta)
@@ -285,7 +329,7 @@ local function updateCamera(delta)
 	end
 
 	-- Smoothly follow the focus point so a map change does not snap.
-	local target = findFocus()
+	local target, boardSize = findFocus()
 	local alpha = math.clamp(delta * 4, 0, 1)
 	cam.focus = cam.focus:Lerp(target, alpha)
 
@@ -298,9 +342,11 @@ local function updateCamera(delta)
 	end
 	if UserInputService:IsKeyDown(Enum.KeyCode.R) or UserInputService:IsKeyDown(Enum.KeyCode.Equals) then
 		cam.distance = math.clamp(cam.distance - 110 * delta, MIN_DISTANCE, MAX_DISTANCE)
+		cam.userZoomed = true
 	end
 	if UserInputService:IsKeyDown(Enum.KeyCode.F) or UserInputService:IsKeyDown(Enum.KeyCode.Minus) then
 		cam.distance = math.clamp(cam.distance + 110 * delta, MIN_DISTANCE, MAX_DISTANCE)
+		cam.userZoomed = true
 	end
 
 	-- Gamepad sticks: left stick orbits, right stick zooms.
@@ -316,9 +362,31 @@ local function updateCamera(delta)
 		elseif state.KeyCode == Enum.KeyCode.Thumbstick2 then
 			if math.abs(state.Position.Y) > 0.15 then
 				cam.distance = math.clamp(cam.distance - state.Position.Y * 200 * delta, MIN_DISTANCE, MAX_DISTANCE)
+				cam.userZoomed = true
 			end
 		end
 	end
+
+	-- Frame the board inside the band the HUD leaves free: fit the distance on
+	-- a map or screen change, then lift the whole view so the board sits in the
+	-- middle of that band, not behind the bottom bar.
+	local bx, by, bw, bh = nil, nil, nil, nil
+	local hud = loaded.Hud
+	if hud and type(hud.boardRect) == "function" then
+		bx, by, bw, bh = hud.boardRect()
+	end
+	if bw and bh and bw > 50 and bh > 50 and boardSize then
+		local changedRect = bx ~= lastBoardX or by ~= lastBoardY or bw ~= lastBoardW
+		local changedBoard = lastFocus == nil or target ~= lastFocus
+		if changedBoard then
+			cam.userZoomed = false
+		end
+		if (changedRect or changedBoard) and not cam.userZoomed then
+			cam.distance = fitDistance(bw, bh, boardSize)
+		end
+		lastBoardX, lastBoardY, lastBoardW = bx, by, bw
+	end
+	lastFocus = target
 
 	local pitchRad = math.rad(cam.pitch)
 	local yawRad = math.rad(cam.yaw)
@@ -334,7 +402,25 @@ local function updateCamera(delta)
 		shake = Effects.shakeOffset()
 	end
 
-	camera.CFrame = CFrame.lookAt(cam.focus + offset + shake, cam.focus + shake * 0.4)
+	local eye = cam.focus + offset
+	local viewport = camera.ViewportSize
+	local aim = cam.focus
+	if bw and bh and bh > 50 and viewport.Y > 100 then
+		local freeCentre = by + bh * 0.5
+		local shiftPixels = viewport.Y * 0.5 - freeCentre
+		if math.abs(shiftPixels) > 0.5 then
+			local worldPerPixel = 2 * cam.distance * math.tan(math.rad(camera.FieldOfView) / 2) / viewport.Y
+			local look = cam.focus - eye
+			local right = look:Cross(Vector3.new(0, 1, 0))
+			if right.Magnitude > 1e-4 then
+				right = right.Unit
+				local up = right:Cross(look).Unit
+				aim = cam.focus - up * (shiftPixels * worldPerPixel)
+			end
+		end
+	end
+
+	camera.CFrame = CFrame.lookAt(eye + shake, aim + shake * 0.4)
 end
 
 RunService:BindToRenderStep("PRTDCamera", Enum.RenderPriority.Camera.Value + 1, updateCamera)
@@ -363,6 +449,7 @@ end)
 UserInputService.InputChanged:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
 		cam.distance = math.clamp(cam.distance - input.Position.Z * 22, MIN_DISTANCE, MAX_DISTANCE)
+		cam.userZoomed = true
 		return
 	end
 
@@ -390,6 +477,7 @@ UserInputService.InputChanged:Connect(function(input)
 			local center = Vector2.new((first.X + second.X) * 0.5, (first.Y + second.Y) * 0.5)
 			if pinchSpread > 0 then
 				cam.distance = math.clamp(cam.distance - (spread - pinchSpread) * 0.55, MIN_DISTANCE, MAX_DISTANCE)
+				cam.userZoomed = true
 				if pinchCenter then
 					cam.yaw = cam.yaw - (center.X - pinchCenter.X) * 0.3
 				end

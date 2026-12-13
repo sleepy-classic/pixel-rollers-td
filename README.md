@@ -105,12 +105,12 @@ StarterPlayer
         └── UI
             ├── Kit, Sheet            phone-first widgets and the sheet host
             ├── Theme, Screens        legacy helpers: gui, tower art, screen list
-            ├── Hud, Notify            top strip, tower dock, START, toasts
+            ├── Hud, HudLayout, Notify  top strip, bottom bar, board band, toasts
             ├── MapSheet, MenuSheet, Tutorial
             ├── Placement, TowerPanel
             ├── RollScreen, Collection, Loadout
             ├── Shop, Quests, Achievements, Leaderboard, Daily, Settings
-            └── LayoutCheck           overlap and off-screen audit
+            └── LayoutCheck           4-size overlap, clipping and board audit
 ```
 
 `default.project.json` maps the tree: `src/ReplicatedStorage/PixelRollersTD` ->
@@ -186,10 +186,10 @@ Other owner tasks:
 
 Automated (run here, no Roblox needed):
 
-- [x] `python3 build.py` — Rojo 7.7.1 exits 0 and writes `PixelRollersTD.rbxlx` (627,452 bytes)
-      and `PixelRollersTD.rbxl` (255,739 bytes).
-- [x] Built place check — 51 scripts, every one inside a service, and every built `Source` matches
-      its `.lua` file byte for byte (608,687 bytes of Luau). Workspace, Lighting, ReplicatedStorage,
+- [x] `python3 build.py` — Rojo 7.7.1 exits 0 and writes `PixelRollersTD.rbxlx` (639,390 bytes)
+      and `PixelRollersTD.rbxl` (261,341 bytes).
+- [x] Built place check — 52 scripts, every one inside a service, and every built `Source` matches
+      its `.lua` file byte for byte (620,396 bytes of Luau). Workspace, Lighting, ReplicatedStorage,
       ServerScriptService, ServerStorage, StarterPlayer and StarterGui are all present.
 - [x] `luau-compile` passes on all 51 source files.
 - [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 2,061 / 2,047 /
@@ -198,6 +198,10 @@ Automated (run here, no Roblox needed):
       a `BaseArchTop`, two `BaseBanner`s and a `BaseCore`, a `PadMarker` on every build pad,
       10-12 material kinds and no SmoothPlastic part. Exit 0. Run it with
       `lune run tools/maptest.lua`.
+- [x] `tools/layouttest.lua` (headless): the real `UI/HudLayout` maths at 360x640, 392x739,
+      430x932 and 800x1280. Top strip 56 px, bottom bar 166 px, five equal cards with 8 px gaps,
+      no sibling overlap, no HUD rectangle on the board. Board bands: 360x404, 392x503, 430x696,
+      800x1044. Exit 0. Run it with `lune run tools/layouttest.lua`.
 - [x] `tools/juicetest.lua` (headless): 31 unique 8x8 card icons, effect pool cap 252 parts
       (limit 300), no `Instance.new` inside a `Heartbeat` / `RenderStepped` /
       `BindToRenderStep` body. Exit 0. Run it with `lune run tools/juicetest.lua`.
@@ -221,7 +225,11 @@ In Studio, please check (I could not run Studio here, so these are unverified):
 - [ ] HUD shows only: coins, gems, wave, hearts on top; five tower cards, START WAVE and the
       round MENU button below. Nothing else during a wave.
 - [ ] Every panel opens as a full-height sheet and closes with the big X.
-- [ ] `[PRTD Layout] PASS` in the client output (LayoutCheck: no overlaps, nothing off screen).
+- [ ] `[PRTD Layout] PASS: 4 sizes and the live screen, no overlaps, no clipping, board clear`.
+      Four lines above it print `board=<x,y,w,h> free=top:... bottom:...` at 360x640, 392x739,
+      430x932 and 800x1280. Nothing should cover the board except the short wave banner.
+- [ ] On a phone the top strip is one thin row, the five tower cards are small and inside the
+      bottom bar, and START WAVE / SPEED sit in the same bar. The board fills the middle band.
 - [ ] `[PRTD Art] Map_... parts=.../6000 lights=.../20 clutter=... kinds=... texture=100% PASS`
       prints a few seconds after the first join (one line per built board).
 - [ ] The spawn-to-base frame looks like a store page: lit gate arch, banners, glowing core,

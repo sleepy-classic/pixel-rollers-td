@@ -116,6 +116,9 @@ function Kit.text(parent, props)
 		TextColor3 = props.color or colors.text,
 		TextSize = size,
 		Font = Kit.FONT,
+		-- TextScaled lets the engine fit a short label inside a small box on
+		-- a 360 px phone without ever clipping it.
+		TextScaled = props.scaled == true,
 		TextXAlignment = props.align or Enum.TextXAlignment.Left,
 		TextYAlignment = props.verticalAlign or Enum.TextYAlignment.Center,
 		TextWrapped = props.wrap == true,
@@ -146,8 +149,9 @@ function Kit.button(parent, props)
 	local textColor = props.textColor or (kind == "gold" and colors.ink or colors.text)
 
 	local size = props.size or UDim2.new(1, 0, 0, Kit.TALL)
-	if size.Y.Scale == 0 and size.Y.Offset < Kit.TALL then
-		size = UDim2.new(size.X.Scale, size.X.Offset, 0, Kit.TALL)
+	local minHeight = props.min or Kit.TALL
+	if size.Y.Scale == 0 and size.Y.Offset < minHeight then
+		size = UDim2.new(size.X.Scale, size.X.Offset, 0, minHeight)
 	end
 
 	local button = Kit.make("TextButton", {
@@ -162,6 +166,7 @@ function Kit.button(parent, props)
 		TextColor3 = textColor,
 		TextSize = props.textSize or Kit.TEXT,
 		Font = Kit.FONT,
+		TextScaled = props.textScaled == true,
 		TextWrapped = props.wrap == true,
 		Selectable = true,
 		ZIndex = props.z or 4,

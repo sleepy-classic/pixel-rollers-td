@@ -54,7 +54,7 @@ local CLIENT_SCRIPTS = {
 }
 
 local CLIENT_UI = {
-	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "Settings",
+	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "HudLayout", "Settings",
 	"Placement", "TowerPanel", "RollScreen", "Collection", "Loadout",
 	"Shop", "Quests", "Achievements", "Leaderboard", "Daily", "State",
 	"Effects", "MenuSheet", "MapSheet", "Tutorial", "LayoutCheck",

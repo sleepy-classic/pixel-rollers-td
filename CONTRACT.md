@@ -272,6 +272,27 @@ asserts the same numbers, plus the floor, road, base and pad pieces, without Rob
 
 ## UI rules
 
+### HUD layout (match screen)
+
+`UI/HudLayout.lua` owns the rectangle maths; `Hud` draws to it and `LayoutCheck` audits it.
+
+- **Board band.** The screen is split into a top strip (56 px), the board band (everything
+  between), and one bottom bar (166 px). Nothing is drawn on the board except the wave banner
+  (under a second) and the end card. The camera fits the whole path into the band and lifts the
+  view so the board is centred in it.
+- **Top strip.** One panel, at most 56 px tall: a 44 px menu button and four equal chips
+  (coins, gems, wave, hearts). Numbers only under 620 px; the chip word returns on a tablet.
+- **Bottom bar.** Status line, five equal tower cards with 8 px gaps, then one action row.
+  SPEED is 96 px; START WAVE / AUTO NEXT / NEW RUN fills the rest. Every rect is inside the
+  safe width, so no button can run off screen.
+- **Text.** Every HUD label is `TextScaled` and the check fails if it would shrink below 10 px,
+  clip its box, or lose the 4 px margin in the top strip. Long card names are hidden below
+  620 px; the icon and the cost carry the slot.
+- **Proof.** `LayoutCheck.run()` lays the real HUD out at 360x640, 392x739, 430x932 and 800x1280,
+  and on the live screen. It fails on any sibling overlap, any rectangle outside the safe area,
+  any clipped text and any HUD rect over the board. It prints the board rect and the free space
+  per size. `tools/layouttest.lua` runs the same rectangle maths headlessly.
+
 - Gold on ink palette, `Enum.Font.Arcade`, rounded panels (UICorner 8 px), large buttons (min 44 px
   high, 140 px wide on touch).
 - Every interactive element must work with a tap, a mouse click and a gamepad `ButtonA`
@@ -286,6 +307,10 @@ asserts the same numbers, plus the floor, road, base and pad pieces, without Rob
 
 `UI/Theme.lua` exports `Theme` with palette, `Theme.make(class, props, children)`,
 `Theme.button(props)`, `Theme.panel(props)`, `Theme.label(props)`, `Theme.towerIcon(tower, size)`.
+`UI/HudLayout.lua` exports `HudLayout.layout(width, height)` (board band, strip, bar, chips,
+cards, actions), `HudLayout.cardInner(card)` and `HudLayout.overlap(a, b, tolerance)`.
+`UI/Hud.lua` exports `Hud.layoutFor(width, height)` (or nil for the live screen) and
+`Hud.boardRect()` -> x, y, w, h for the camera fit.
 `UI/Notify.lua` exports `Notify.show(text, kind)`.
 `State.lua` exports `State.get()`, `State.on(fn) -> disconnect`, `State.set(snapshot)`.
 Controllers are modules with `start()` (called once by the main LocalScript) and return a table.

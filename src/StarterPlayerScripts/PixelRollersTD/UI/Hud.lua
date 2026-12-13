@@ -1,19 +1,23 @@
 --[[
 	Hud (ModuleScript, client)
 	--------------------------------------------------------------------------
-	The match HUD, and nothing else. On screen during a wave:
+	The match HUD, and nothing else. The screen is split into three bands:
 
-	  top strip   : coins, gems, wave, hearts  (plus the round MENU button)
-	  bottom strip: five tower cards, one gold START WAVE button
+	  top strip    : one thin panel (56 px) with a small menu button and four
+	                 chips: coins, gems, wave, hearts
+	  board        : the whole middle of the screen. No HUD element is drawn
+	                 there. The camera fits the whole path into this band.
+	  bottom bar   : one compact panel with a status line, five equal tower
+	                 cards (8 px gaps) and one action row (SPEED + START WAVE /
+	                 AUTO NEXT / NEW RUN).
 
-	Every menu (map, loadout, roll, shop, quests, rank, daily, settings) lives
-	in its own sheet and is reached from the MENU button. Nothing floats in a
-	corner and nothing is drawn behind a button.
+	The rectangle maths lives in `HudLayout`, so the HUD and the layout check
+	always agree. `Hud.layoutFor(w, h)` lays the HUD out for any screen size and
+	`Hud.boardRect()` returns the board band the camera must fill.
 
-	Layout adapts to the screen: on a landscape phone the START button sits at
-	the bottom right of the card row; on a narrow portrait screen it gets its
-	own full-width row under the cards. Sizes use scale plus small offsets, so
-	nothing runs off the edge.
+	Every menu (map, loadout, roll, shop, quests, rank, daily, settings) is its
+	own sheet reached from the menu button. Nothing floats over the board except
+	the short wave banner and the end card.
 ]]
 
 local Players = game:GetService("Players")
@@ -24,6 +28,7 @@ local TweenService = game:GetService("TweenService")
 local UI = script.Parent
 local Theme = require(UI:WaitForChild("Theme"))
 local Kit = require(UI:WaitForChild("Kit"))
+local HudLayout = require(UI:WaitForChild("HudLayout"))
 local State = require(UI.Parent:WaitForChild("State"))
 
 local Package = ReplicatedStorage:WaitForChild("PixelRollersTD")
@@ -40,23 +45,20 @@ local Hud = {}
 
 local gui
 local root
-local rootScale
 local menuButton
 local topStrip
+local bottomBar
+local statusText
 local coinText, gemText, waveText, heartText
-local cardsFrame
+local chipHolders = {}
 local startButton
-local hintBar
-local hintText
+local speedButton
 local cardButtons = {}
 local cardKey = ""
 local started = false
+local layoutCache = nil
+local testSize = nil
 
--- In-match additions. They live in empty space (bottom left) and in the slot
--- the teaching hint uses, so the fixed phone layout never moves.
-local speedButton
-local previewBar
-local previewText
 local hasLoadout = false
 local endScreen
 local endPanel
@@ -66,10 +68,10 @@ local endBest
 local endNote
 
 Hud.defaultButton = nil
+Hud.TOP_H = HudLayout.TOP_H
+Hud.BAR_H = HudLayout.BAR_H
 
 -- ------------------------------------------------------------------- motion --
--- Short motion only: UIScale pulses and colour flashes. No size, position or
--- anchor is touched here, so the phone layout cannot shift.
 local lastWave = nil
 local lastRunning = nil
 local lastTowerCount = nil
@@ -99,8 +101,6 @@ local function pulse(button)
 	end)
 end
 
--- Effects is a sibling module one level up (UI/../Effects). A missing module or
--- a missing screenFlash must never raise an error here.
 local effectsModule = nil
 local function getEffects()
 	if effectsModule ~= nil then
@@ -211,174 +211,148 @@ local function armPlacement(towerId)
 end
 
 -- ------------------------------------------------------------------- chips ---
--- Each chip is as wide as its own text, so four chips fit a phone without
--- overflowing. The word (COINS, GEMS, …) is dropped under 420 px; the icon
--- and the number always stay.
+-- A chip is a dot plus a number. The word is added only when the chip has room
+-- for it (a tablet), so a 360 px phone never clips a label.
 local chipWords = {}
 local chipValues = {}
-local wideScreen = true
+local showWords = false
 
 local function chipText(label)
 	local value = chipValues[label] or ""
-	if wideScreen then
+	if showWords then
 		return (chipWords[label] or "") .. " " .. value
 	end
 	return value
 end
 
 local function showChip(label, value)
+	if not label then
+		return
+	end
 	chipValues[label] = tostring(value)
 	label.Text = chipText(label)
 end
 
-local function chip(parent, order, word, dotColor)
-	local holder = Kit.make("Frame", {
-		Name = word,
-		-- Equal shares of the strip: four chips always fit, whatever the
-		-- numbers say. Long values truncate instead of pushing the row off
-		-- the screen.
-		Size = UDim2.new(0.25, -6, 1, 0),
-		BackgroundTransparency = 1,
-		LayoutOrder = order,
-		ZIndex = 12,
-	})
-
-	local dot = Kit.make("Frame", {
-		Name = "Dot",
-		Size = UDim2.fromOffset(10, 10),
-		Position = UDim2.new(0, 0, 0.5, 0),
-		AnchorPoint = Vector2.new(0, 0.5),
-		BackgroundColor3 = dotColor,
-		BorderSizePixel = 0,
-		ZIndex = 13,
-	})
-	Kit.corner(dot, 6)
-	dot.Parent = holder
-
-	local text = Kit.make("TextLabel", {
-		Name = "Value",
-		Size = UDim2.new(1, -16, 1, 0),
-		Position = UDim2.fromOffset(14, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		TextColor3 = Kit.colors.white,
-		TextSize = Kit.TEXT,
-		Font = Kit.FONT,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		ZIndex = 13,
-	})
-	text.Parent = holder
-	holder.Parent = parent
-
-	chipWords[text] = word
-	chipValues[text] = ""
-	return text
+-- ------------------------------------------------------------------- layout --
+local function screenSize()
+	if testSize then
+		return testSize.X, testSize.Y
+	end
+	local size = root and root.AbsoluteSize or Vector2.new(0, 0)
+	return size.X, size.Y
 end
 
--- ------------------------------------------------------------------- layout --
--- The bottom inset holds the phone home bar. Keep every bottom control this
--- many pixels above the screen edge.
-local function bottomPadding()
-	local ok, _, bottomRight = pcall(function()
-		return GuiService:GetGuiInset()
-	end)
-	if ok and typeof(bottomRight) == "Vector2" then
-		return math.max(20, bottomRight.Y + 8)
+local function placeIn(parent, rect, parentRect)
+	parent.Size = UDim2.fromOffset(rect.w, rect.h)
+	parent.Position = UDim2.fromOffset(rect.x - parentRect.x, rect.y - parentRect.y)
+end
+
+local function placeCards()
+	if not layoutCache then
+		return
 	end
-	return 20
+	for index, card in ipairs(cardButtons) do
+		local rect = layoutCache.cards[index]
+		if rect then
+			placeIn(card, rect, layoutCache.bar)
+			local iconRect, nameRect, costRect = HudLayout.cardInner(rect)
+			local icon = card:FindFirstChild("Icon")
+			if icon then
+				icon.Position = UDim2.fromOffset(iconRect.x - rect.x, iconRect.y - rect.y)
+				if icon:IsA("TextLabel") then
+					icon.Size = UDim2.fromOffset(iconRect.w, iconRect.h)
+				end
+			end
+			local name = card:FindFirstChild("Name")
+			if name then
+				name.Position = UDim2.fromOffset(nameRect.x - rect.x, nameRect.y - rect.y)
+				name.Size = UDim2.fromOffset(nameRect.w, nameRect.h)
+			end
+			local cost = card:FindFirstChild("Cost")
+			if cost then
+				cost.Position = UDim2.fromOffset(costRect.x - rect.x, costRect.y - rect.y)
+				cost.Size = UDim2.fromOffset(costRect.w, costRect.h)
+			end
+		end
+	end
 end
 
 local function applyLayout()
-	if not root or not startButton or not cardsFrame then
+	if not root or not topStrip or not bottomBar then
 		return
 	end
-	local camera = workspace.CurrentCamera
-	local viewport = camera and camera.ViewportSize or Vector2.new(392, 739)
-	if viewport.X <= 100 or viewport.Y <= 100 then
+	local width, height = screenSize()
+	if width < 100 or height < 100 then
 		return
 	end
 
-	-- With IgnoreGuiInset off, the GUI space is the screen minus the top bar.
-	-- The GUI space can also lag the camera (it reported 800x542 on a 392x739
-	-- phone), so the root is pinned to the camera size when the two differ.
-	local insetOk, topLeft = pcall(function()
-		return GuiService:GetGuiInset()
-	end)
-	local insetY = (insetOk and typeof(topLeft) == "Vector2") and topLeft.Y or 0
-	local target = Vector2.new(viewport.X, math.max(120, viewport.Y - insetY))
-	local absolute = root.AbsoluteSize
-	if math.abs(absolute.X - target.X) > 8 or math.abs(absolute.Y - target.Y) > 8 then
-		root.Size = UDim2.fromOffset(target.X, target.Y)
-		warn(string.format(
-			"[PixelRollersTD] HUD: GUI space %dx%d, pinned to %dx%d",
-			absolute.X, absolute.Y, target.X, target.Y
-		))
-	end
+	local L = HudLayout.layout(width, height)
+	layoutCache = L
+	showWords = width >= 620
 
-	local pad = bottomPadding()
-	local width = target.X
-	wideScreen = width >= 420
-
-	-- Round MENU button, top left, clears the strip by 12 px.
-	menuButton.Size = UDim2.fromOffset(Kit.TAP, Kit.TAP)
-	menuButton.Position = UDim2.fromOffset(12, 8)
-
-	-- Top strip: starts after the MENU button and never runs past the edge.
-	topStrip.Size = UDim2.new(1, -88, 0, 56)
-	topStrip.Position = UDim2.new(0, 88, 0, 8)
-
-	-- Tower cards: five equal cards in one row.
-	local cardsLift = 108 + (pad - 20)
-	cardsFrame.Size = UDim2.new(1, -24, 0, 84)
-	cardsFrame.Position = UDim2.new(0, 12, 1, -cardsLift)
-	cardsFrame.AnchorPoint = Vector2.new(0, 1)
-
-	-- START WAVE: bottom right, 20 px above the home bar, never off screen.
-	startButton.Size = UDim2.new(0.58, 0, 0, 64)
-	startButton.Position = UDim2.new(0.42, -12, 1, -pad)
-	startButton.AnchorPoint = Vector2.new(0, 1)
-
-	-- Teaching hint sits 8 px above the card row.
-	hintBar.Size = UDim2.new(1, -24, 0, 40)
-	hintBar.Position = UDim2.new(0, 12, 1, -(cardsLift + 84 + 8))
-	hintBar.AnchorPoint = Vector2.new(0, 1)
-
-	for _, card in ipairs(cardButtons) do
-		card.Size = UDim2.new(0.2, -6, 1, 0)
-		local stars = card:FindFirstChild("Stars")
-		if stars then
-			stars.Visible = wideScreen
+	placeIn(topStrip, L.strip, { x = 0, y = 0, w = width, h = height })
+	placeIn(menuButton, L.menu, L.strip)
+	for index, holder in ipairs(chipHolders) do
+		local rect = L.chips[index]
+		if rect then
+			placeIn(holder, rect, L.strip)
 		end
 	end
+	placeIn(bottomBar, L.bar, { x = 0, y = 0, w = width, h = height })
+	placeIn(statusText, L.status, L.bar)
+	placeIn(speedButton, L.speed, L.bar)
+	placeIn(startButton, L.start, L.bar)
+	placeCards()
 
-	-- 2x speed: bottom left, same padding as START, never under it. At 392 px
-	-- it ends at ~137 px and START begins at ~153 px.
-	if speedButton then
-		speedButton.Size = UDim2.new(0.34, -8, 0, 64)
-		speedButton.Position = UDim2.new(0, 12, 1, -pad)
-		speedButton.AnchorPoint = Vector2.new(0, 1)
-	end
-
-	-- Wave preview: the hint slot, 8 px above the cards. Only one of the two
-	-- bars is ever visible, so they cannot overlap.
-	if previewBar then
-		previewBar.Size = UDim2.new(1, -24, 0, 40)
-		previewBar.Position = UDim2.new(0, 12, 1, -(cardsLift + 84 + 8))
-		previewBar.AnchorPoint = Vector2.new(0, 1)
-	end
-
-	if endPanel then
-		local scale = endPanel:FindFirstChild("EndScale")
-		if scale then
-			scale.Scale = math.clamp((target.Y - 40) / 380, 0.6, 1)
+	-- A 60 px card has room for the icon and the cost, not a six-letter name.
+	-- The name appears only on a tablet, where the card is wide enough.
+	local showCardNames = width >= 620
+	for _, card in ipairs(cardButtons) do
+		local name = card:FindFirstChild("Name")
+		if name then
+			local towerId = card:GetAttribute("TowerId")
+			name.Visible = showCardNames or towerId == ""
 		end
 	end
 
 	for label in pairs(chipWords) do
 		label.Text = chipText(label)
 	end
+
+	if endPanel then
+		local scale = endPanel:FindFirstChild("EndScale")
+		if scale then
+			scale.Scale = math.clamp((height - 40) / 380, 0.6, 1)
+		end
+	end
+end
+
+-- Lay the HUD out for a given screen size (the layout check uses this), or
+-- pass nil to return to the live screen.
+function Hud.layoutFor(width, height)
+	if width and height then
+		testSize = Vector2.new(width, height)
+		if root then
+			root.Size = UDim2.fromOffset(width, height)
+		end
+	else
+		testSize = nil
+		if root then
+			root.Size = UDim2.fromScale(1, 1)
+		end
+	end
+	applyLayout()
+end
+
+-- The board band in screen pixels: x, y, width, height. The camera fits the
+-- whole path inside this rectangle.
+function Hud.boardRect()
+	local b = layoutCache and layoutCache.board
+	if not b then
+		return 0, HudLayout.TOP_H, 360, 400
+	end
+	local absolute = root and root.AbsolutePosition or Vector2.new(0, 0)
+	return absolute.X + b.x, absolute.Y + b.y, b.w, b.h
 end
 
 -- ------------------------------------------------------------------- cards ---
@@ -389,6 +363,14 @@ local function loadoutList(state)
 		list[index] = loadout[index] or ""
 	end
 	return list
+end
+
+local function shortName(name)
+	if type(name) ~= "string" then
+		return "TOWER"
+	end
+	local first = string.match(name, "^%S+")
+	return string.upper(first or name)
 end
 
 local function buildCards(state)
@@ -419,13 +401,13 @@ local function buildCards(state)
 		local inventory = state and state.inventory or {}
 		local owned = towerId ~= "" and inventory[towerId] or nil
 
-		local card = Kit.button(cardsFrame, {
+		local card = Kit.button(bottomBar, {
 			Name = "Slot" .. index,
 			text = "",
 			kind = "dark",
-			radius = 12,
-			size = UDim2.new(0.2, -6, 1, 0),
-			order = index,
+			radius = 10,
+			size = UDim2.fromOffset(60, HudLayout.CARD_H),
+			min = HudLayout.ACTION_H,
 			onClick = function()
 				if towerId ~= "" then
 					armPlacement(towerId)
@@ -435,54 +417,72 @@ local function buildCards(state)
 			end,
 		})
 
+		
 		if tower then
-			local icon = Theme.towerIcon(tower, 54, owned and owned.shiny == true)
-			icon.Position = UDim2.new(0.5, 0, 0.5, -6)
-			icon.AnchorPoint = Vector2.new(0.5, 0.5)
+			local iconSize = 30
+			local icon = Theme.towerIcon(tower, iconSize, owned and owned.shiny == true)
+			icon.Name = "Icon"
+			icon.AnchorPoint = Vector2.new(0, 0)
 			icon.Parent = card
 
-			local stars = (owned and owned.stars) or 0
-			local starsLabel = Kit.text(card, {
-				name = "Stars",
-				text = stars > 0 and string.rep("*", math.min(5, stars)) or tower.rarity,
+			Kit.text(card, {
+				name = "Name",
+				text = shortName(tower.name),
 				textSize = Kit.TEXT,
-				color = stars > 0 and Kit.colors.gold or Kit.colors.muted,
-				size = UDim2.new(1, -4, 0, 22),
-				position = UDim2.new(0, 2, 1, -24),
+				scaled = true,
+				color = Kit.colors.text,
 				align = Enum.TextXAlignment.Center,
 			})
-			-- A phone card is 68 px wide: no room for a label under 420 px.
-			starsLabel.Visible = wideScreen
+			Kit.text(card, {
+				name = "Cost",
+				text = tostring(math.floor(tonumber(tower.cost) or 0)),
+				textSize = 16,
+				scaled = true,
+				color = Kit.colors.gold,
+				align = Enum.TextXAlignment.Center,
+			})
 		else
 			-- Never the word EMPTY: an empty slot invites a roll instead.
 			Kit.text(card, {
-				name = "Empty",
-				text = hasAny and "+" or "ROLL",
-				textSize = hasAny and Kit.TEXT_BIG or Kit.TEXT,
+				name = "Icon",
+				text = "+",
+				textSize = 26,
+				scaled = true,
 				color = Kit.colors.gold,
-				size = UDim2.fromScale(1, 1),
 				align = Enum.TextXAlignment.Center,
-				verticalAlign = Enum.TextYAlignment.Center,
+			})
+			Kit.text(card, {
+				name = "Name",
+				text = "ROLL",
+				textSize = Kit.TEXT,
+				scaled = true,
+				color = Kit.colors.gold,
+				align = Enum.TextXAlignment.Center,
 			})
 		end
 
 		pcall(function()
-			-- Remember which tower this card shows, so a placement can pop it.
 			card:SetAttribute("TowerId", towerId)
 		end)
 		table.insert(cardButtons, card)
 	end
 
-	-- The teaching hint only shows while the loadout has no towers at all.
-	hintBar.Visible = not hasAny
+	placeCards()
+
+	-- Keep the name label in step with the current width when cards rebuild.
+	local showCardNames = layoutCache ~= nil and layoutCache.width >= 620
+	for _, card in ipairs(cardButtons) do
+		local name = card:FindFirstChild("Name")
+		if name then
+			name.Visible = showCardNames or card:GetAttribute("TowerId") == ""
+		end
+	end
 end
 
 -- ------------------------------------------------------------------ refresh --
--- "NEXT 4 Runner · 2 Tank" from the server preview. Never longer than the
--- bar: long waves are cut at three groups plus a +N tail.
 local function previewLine(preview)
 	local parts = {}
-	for index = 1, math.min(#preview, 3) do
+	for index = 1, math.min(#preview, 2) do
 		local entry = preview[index]
 		if type(entry) == "table" then
 			local name = tostring(entry.name or entry.id or "ENEMY")
@@ -490,7 +490,7 @@ local function previewLine(preview)
 			parts[#parts + 1] = string.format("%d %s", count, name)
 		end
 	end
-	local extra = #preview - 3
+	local extra = #preview - 2
 	if extra > 0 then
 		parts[#parts + 1] = string.format("+%d", extra)
 	end
@@ -505,25 +505,28 @@ local function refreshSpeed(match)
 		return
 	end
 	local speed = tonumber(match and match.speed) or 1
-	if not match then
-		speedButton.Visible = false
-		return
-	end
-	speedButton.Visible = true
+	speedButton.Visible = match ~= nil
 	speedButton.Text = string.format("SPEED %dx", speed)
 	speedButton.TextColor3 = speed >= 2 and Kit.colors.gold or Kit.colors.text
 end
 
-local function refreshPreview(match)
-	if not previewBar then
+local function refreshStatus(match)
+	if not statusText then
+		return
+	end
+	if not hasLoadout then
+		statusText.Text = "ROLL A TOWER TO START"
+		statusText.TextColor3 = Kit.colors.gold
 		return
 	end
 	local preview = match and match.preview
-	local show = hasLoadout and match ~= nil and match.phase ~= "ended"
-		show = show and type(preview) == "table" and #preview > 0
-	previewBar.Visible = show == true
-	if show and previewText then
-		previewText.Text = previewLine(preview)
+	local show = match ~= nil and match.phase ~= "ended" and type(preview) == "table" and #preview > 0
+	if show then
+		statusText.Text = previewLine(preview)
+		statusText.TextColor3 = Kit.colors.muted
+	else
+		statusText.Text = match and match.running and "WAVE RUNNING" or "BUILD PHASE"
+		statusText.TextColor3 = Kit.colors.muted
 	end
 end
 
@@ -572,8 +575,6 @@ local function refreshEndScreen(state, match)
 		endWave.Text = string.format("REACHED WAVE %d", wave)
 	end
 	if endBest then
-		-- Show the saved best for this map: the endless best on an endless run,
-		-- otherwise the designed-match best. The global best is the fallback.
 		local mapId = match.mapId
 		local best
 		if match.endless and type(state.endlessBests) == "table" and mapId then
@@ -610,14 +611,10 @@ local function refresh(state)
 		showChip(heartText, tostring(math.max(0, match.baseHp or 0)))
 		heartText.TextColor3 = (match.baseHp or 0) <= 4 and Kit.colors.red or Kit.colors.white
 
-		local ended = match.phase == "ended"
-		if ended then
-			-- The end screen owns the screen from here; START becomes a retry.
+		if match.phase == "ended" then
 			startButton.Text = "NEW RUN"
 			startButton.BackgroundTransparency = 0
 		elseif match.running and not match.intermission then
-			-- A wave is walking: the button arms the next wave instead of
-			-- doing nothing. The server starts it the moment this one clears.
 			startButton.Text = match.autoNext and "AUTO NEXT ON" or "AUTO NEXT"
 			startButton.BackgroundTransparency = match.autoNext and 0 or 0.45
 		else
@@ -632,15 +629,11 @@ local function refresh(state)
 		startButton.BackgroundTransparency = 0
 	end
 
-	-- Cards first: they decide whether the teaching hint or the wave preview
-	-- owns the strip above them.
 	buildCards(state)
 	refreshSpeed(match)
-	refreshPreview(match)
+	refreshStatus(match)
 	refreshEndScreen(state, match)
 
-	-- Motion, from the previous snapshot. A first snapshot sets the counters and
-	-- pops nothing.
 	local towerCount = 0
 	local newestTowerId = nil
 	if match and type(match.towers) == "table" then
@@ -660,16 +653,14 @@ local function refresh(state)
 		elseif wave > (lastWave or 0) then
 			pulse(startButton)
 		end
-		-- A new wave number means it just began: a short banner slides in.
 		if wave > (lastWave or 0) then
 			local effects = getEffects()
 			if effects and type(effects.waveBanner) == "function" then
 				local modifier = type(match and match.modifier) == "table"
-					and tostring(match.modifier.short or match.modifier.name or "") or ""
+					and tostring(match.modifier.name or "") or ""
 				pcall(effects.waveBanner, "WAVE " .. tostring(wave), modifier)
 			end
 		end
-		-- A wave that just ended pays its reward: the coin counter flashes gold.
 		local intermission = match ~= nil and match.intermission == true
 		if lastIntermission ~= nil and intermission and not lastIntermission and coinText then
 			coinText.TextColor3 = Kit.colors.gold
@@ -698,13 +689,9 @@ end
 
 -- -------------------------------------------------------------------- build --
 function Hud.setScale(_scale)
-	-- The HUD is already scale based; a UIScale below 1 would push the text
-	-- under 18 px, so it is ignored. Re-layout on viewport changes instead.
 	applyLayout()
 end
 
--- One bad property in one widget must never remove the whole HUD. Each part
--- runs in its own pcall and logs its name, so the rest still builds.
 local function step(name, fn)
 	local ok, err = pcall(fn)
 	if not ok then
@@ -713,9 +700,54 @@ local function step(name, fn)
 	return ok
 end
 
+local function buildChip(parent, order, word, dotColor)
+	local holder = Kit.make("Frame", {
+		Name = word,
+		BackgroundTransparency = 1,
+		ZIndex = 12,
+	})
+	holder.Parent = parent
+	chipHolders[order] = holder
+
+	local dot = Kit.make("Frame", {
+		Name = "Dot",
+		Size = UDim2.fromOffset(8, 8),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = dotColor,
+		BorderSizePixel = 0,
+		ZIndex = 13,
+	})
+	Kit.corner(dot, 4)
+	dot.Parent = holder
+
+	local text = Kit.text(holder, {
+		name = "Value",
+		text = "",
+		textSize = Kit.TEXT,
+		scaled = true,
+		color = Kit.colors.white,
+		size = UDim2.new(1, -24, 1, 0),
+		position = UDim2.fromOffset(18, 0),
+		align = Enum.TextXAlignment.Left,
+		z = 13,
+	})
+	chipWords[text] = word
+	chipValues[text] = ""
+	return text
+end
+
 local function build()
 	gui = Theme.gui()
 	gui.IgnoreGuiInset = false
+	pcall(function()
+		gui.ClipToDeviceSafeArea = true
+	end)
+	-- DeviceSafeInsets makes the GUI area itself the safe area, so the board
+	-- band never sits under a notch or the home bar.
+	pcall(function()
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	end)
 
 	root = Kit.make("Frame", {
 		Name = "Hud",
@@ -725,288 +757,248 @@ local function build()
 	})
 	root.Parent = gui
 
-	rootScale = Instance.new("UIScale")
-	rootScale.Scale = 1
-	rootScale.Parent = root
-
-	-- Round MENU button, top left.
-	step("menu button", function()
-	menuButton = Kit.action(root, {
-		Name = "Menu",
-		text = "MENU",
-		textSize = Kit.TEXT,
-		size = UDim2.fromOffset(Kit.TAP, Kit.TAP),
-		position = UDim2.fromOffset(12, 8),
-		radius = Kit.TAP / 2,
-		onClick = openMenu,
-	})
-	menuButton.TextScaled = true
-	Hud.defaultButton = menuButton
-	end)
-
-	-- Top strip: coins, gems, wave, hearts.
+	-- One thin top strip. The menu button lives inside it.
 	step("top strip", function()
-	topStrip = Kit.panel(root, {
-		Name = "TopStrip",
-		size = UDim2.new(1, -88, 0, 56),
-		position = UDim2.fromOffset(88, 8),
-		color = Kit.colors.ink,
-		transparency = 0.12,
-		radius = 14,
-	})
-	local stripList = Instance.new("UIListLayout")
-	stripList.FillDirection = Enum.FillDirection.Horizontal
-	stripList.Padding = UDim.new(0, 6)
-	stripList.SortOrder = Enum.SortOrder.LayoutOrder
-	stripList.Parent = topStrip
+		topStrip = Kit.panel(root, {
+			Name = "TopStrip",
+			size = UDim2.new(1, -12, 0, HudLayout.TOP_H),
+			position = UDim2.fromOffset(6, 0),
+			color = Kit.colors.ink,
+			transparency = 0.1,
+			radius = 12,
+		})
 
-	local stripPadding = Instance.new("UIPadding")
-	stripPadding.PaddingLeft = UDim.new(0, 8)
-	stripPadding.PaddingRight = UDim.new(0, 8)
-	stripPadding.Parent = topStrip
+		menuButton = Kit.button(topStrip, {
+			Name = "Menu",
+			text = "",
+			kind = "dark",
+			radius = 20,
+			size = UDim2.fromOffset(HudLayout.MENU, HudLayout.MENU),
+			min = HudLayout.MENU,
+			onClick = openMenu,
+		})
+		for line = 1, 3 do
+			Kit.make("Frame", {
+				Name = "MenuBar" .. line,
+				Size = UDim2.fromOffset(18, 3),
+				Position = UDim2.fromOffset(13, 12 + (line - 1) * 7),
+				BackgroundColor3 = Kit.colors.gold,
+				BorderSizePixel = 0,
+				ZIndex = 14,
+			}).Parent = menuButton
+		end
+		Hud.defaultButton = menuButton
 
-	coinText = chip(topStrip, 1, "Coins", Kit.colors.gold)
-	gemText = chip(topStrip, 2, "Gems", Kit.colors.blue)
-	waveText = chip(topStrip, 3, "Wave", Kit.colors.white)
-	heartText = chip(topStrip, 4, "Hearts", Kit.colors.red)
+		coinText = buildChip(topStrip, 1, "Coins", Kit.colors.gold)
+		gemText = buildChip(topStrip, 2, "Gems", Kit.colors.blue)
+		waveText = buildChip(topStrip, 3, "Wave", Kit.colors.white)
+		heartText = buildChip(topStrip, 4, "Hearts", Kit.colors.red)
 	end)
 
-	-- Bottom strip: five tower cards.
-	step("tower cards", function()
-	cardsFrame = Kit.make("Frame", {
-		Name = "Cards",
-		Size = UDim2.new(1, -24, 0, 84),
-		Position = UDim2.new(0, 12, 1, -108),
-		AnchorPoint = Vector2.new(0, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 12,
-	})
-	cardsFrame.Parent = root
+	-- One compact bottom bar: status, five cards, one action row.
+	step("bottom bar", function()
+		bottomBar = Kit.panel(root, {
+			Name = "BottomBar",
+			size = UDim2.new(1, -12, 0, HudLayout.BAR_H),
+			position = UDim2.new(0, 6, 1, -6 - HudLayout.BAR_H),
+			color = Kit.colors.ink,
+			transparency = 0.08,
+			radius = 16,
+		})
 
-	local cardList = Instance.new("UIListLayout")
-	cardList.FillDirection = Enum.FillDirection.Horizontal
-	cardList.Padding = UDim.new(0, 6)
-	cardList.SortOrder = Enum.SortOrder.LayoutOrder
-	cardList.Parent = cardsFrame
-	end)
+		statusText = Kit.text(bottomBar, {
+			name = "Status",
+			text = "",
+			textSize = 17,
+			scaled = true,
+			color = Kit.colors.muted,
+			size = UDim2.new(1, -16, 0, 22),
+			position = UDim2.fromOffset(8, 6),
+			align = Enum.TextXAlignment.Center,
+		})
 
-	-- One gold action button.
-	step("start button", function()
-	startButton = Kit.action(root, {
-		Name = "StartWave",
-		text = "START WAVE",
-		textSize = Kit.TEXT_BIG,
-		size = UDim2.new(0.58, 0, 0, 64),
-		position = UDim2.new(0.42, -12, 1, -20),
-		anchor = Vector2.new(0, 1),
-		onClick = function()
-			local state = State.get() or {}
-			local match = state.match
-			if match and match.running and not match.intermission and match.phase ~= "ended" then
-				-- Mid-wave: arm the next wave.
-				Net.fire(Config.Remotes.AutoNext, true)
-				pulse(startButton)
-				return
-			end
-			Net.fire(Config.Remotes.StartWave)
-		end,
-	})
-	end)
+		speedButton = Kit.button(bottomBar, {
+			Name = "Speed",
+			text = "SPEED 1x",
+			textSize = Kit.TEXT,
+			textScaled = true,
+			kind = "dark",
+			radius = 12,
+			size = UDim2.fromOffset(96, HudLayout.ACTION_H),
+			min = HudLayout.ACTION_H,
+			onClick = function()
+				local state = State.get() or {}
+				local match = state.match
+				if not match then
+					return
+				end
+				local current = tonumber(match.speed) or 1
+				Net.fire(Config.Remotes.SetSpeed, current >= 2 and 1 or 2)
+				pulse(speedButton)
+			end,
+		})
+		speedButton.Visible = false
 
-	-- 2x speed toggle, bottom left. The server owns the value; this only asks.
-	step("speed button", function()
-	speedButton = Kit.button(root, {
-		Name = "Speed",
-		text = "SPEED 1x",
-		textSize = Kit.TEXT,
-		kind = "dark",
-		radius = 14,
-		size = UDim2.new(0.34, -8, 0, 64),
-		position = UDim2.new(0, 12, 1, -20),
-		anchor = Vector2.new(0, 1),
-		onClick = function()
-			local state = State.get() or {}
-			local match = state.match
-			if not match then
-				return
-			end
-			local current = tonumber(match.speed) or 1
-			local nextSpeed = current >= 2 and 1 or 2
-			Net.fire(Config.Remotes.SetSpeed, nextSpeed)
-			pulse(speedButton)
-		end,
-	})
-	speedButton.Visible = false
-	end)
-
-	-- Wave preview strip in the hint slot. Read only, never a button.
-	step("wave preview", function()
-	previewBar = Kit.make("Frame", {
-		Name = "WavePreview",
-		Size = UDim2.new(1, -24, 0, 40),
-		Position = UDim2.new(0, 12, 1, -200),
-		AnchorPoint = Vector2.new(0, 1),
-		BackgroundColor3 = Kit.colors.ink,
-		BackgroundTransparency = 0.08,
-		BorderSizePixel = 0,
-		Visible = false,
-		ZIndex = 12,
-	})
-	Kit.corner(previewBar, 12)
-	Kit.stroke(previewBar, Kit.colors.stroke, 1.5)
-	previewBar.Parent = root
-	previewText = Kit.text(previewBar, {
-		Name = "Text",
-		text = "",
-		textSize = Kit.TEXT,
-		color = Kit.colors.muted,
-		size = UDim2.new(1, -16, 1, 0),
-		position = UDim2.fromOffset(8, 0),
-		verticalAlign = Enum.TextYAlignment.Center,
-	})
+		startButton = Kit.action(bottomBar, {
+			Name = "StartWave",
+			text = "START WAVE",
+			textSize = Kit.TEXT_BIG,
+			textScaled = true,
+			size = UDim2.new(1, -112, 0, HudLayout.ACTION_H),
+			min = HudLayout.ACTION_H,
+			onClick = function()
+				local state = State.get() or {}
+				local match = state.match
+				if match and match.running and not match.intermission and match.phase ~= "ended" then
+					Net.fire(Config.Remotes.AutoNext, true)
+					pulse(startButton)
+					return
+				end
+				Net.fire(Config.Remotes.StartWave)
+			end,
+		})
 	end)
 
 	-- End screen overlay. It is a child of the ScreenGui, not of the HUD root,
-	-- so it never changes a HUD rect. It only appears when the server reports
-	-- phase "ended" (the base fell).
+	-- and it is modal: the layout check skips a full-screen element named
+	-- Backdrop, exactly like a sheet.
 	step("end screen", function()
-	endScreen = Kit.make("Frame", {
-		-- LayoutCheck skips a full-screen element named Backdrop, exactly like a
-		-- sheet: this overlay is modal and must never be read as a HUD overlap.
-		Name = "Backdrop",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Kit.colors.ink,
-		BackgroundTransparency = 0.25,
-		BorderSizePixel = 0,
-		Visible = false,
-		ZIndex = 60,
-	})
-	endScreen.Parent = gui
+		endScreen = Kit.make("Frame", {
+			Name = "Backdrop",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Kit.colors.ink,
+			BackgroundTransparency = 0.25,
+			BorderSizePixel = 0,
+			Visible = false,
+			ZIndex = 60,
+		})
+		endScreen.Parent = gui
 
-	local backdrop = Kit.make("TextButton", {
-		Name = "Backdrop",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = "",
-		AutoButtonColor = false,
-		Selectable = false,
-		ZIndex = 61,
-	})
-	backdrop.Parent = endScreen
+		local backdrop = Kit.make("TextButton", {
+			Name = "Backdrop",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			Selectable = false,
+			ZIndex = 61,
+		})
+		backdrop.Parent = endScreen
 
-	endPanel = Kit.panel(endScreen, {
-		Name = "EndPanel",
-		size = UDim2.new(1, -48, 0, 380),
-		position = UDim2.fromScale(0.5, 0.5),
-		anchor = Vector2.new(0.5, 0.5),
-		color = Kit.colors.panel,
-		strokeColor = Kit.colors.goldDark,
-		strokeThickness = 2,
-		z = 62,
-	})
-	-- A short screen (a landscape phone) shrinks the panel instead of letting
-	-- the RETRY button fall off the bottom.
-	local endScale = Kit.make("UIScale", { Name = "EndScale", Scale = 1 })
-	endScale.Parent = endPanel
+		endPanel = Kit.panel(endScreen, {
+			Name = "EndPanel",
+			size = UDim2.new(1, -48, 0, 380),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchor = Vector2.new(0.5, 0.5),
+			color = Kit.colors.panel,
+			strokeColor = Kit.colors.goldDark,
+			strokeThickness = 2,
+			z = 62,
+		})
+		local endScale = Kit.make("UIScale", { Name = "EndScale", Scale = 1 })
+		endScale.Parent = endPanel
 
-	endTitle = Kit.text(endPanel, {
-		Name = "Title",
-		text = "BASE DOWN",
-		textSize = Kit.TEXT_HUGE,
-		color = Kit.colors.red,
-		size = UDim2.new(1, -24, 0, 44),
-		position = UDim2.fromOffset(12, 18),
-		align = Enum.TextXAlignment.Center,
-		z = 63,
-	})
-	endWave = Kit.text(endPanel, {
-		Name = "Wave",
-		text = "REACHED WAVE 0",
-		textSize = Kit.TEXT_BIG,
-		color = Kit.colors.white,
-		size = UDim2.new(1, -24, 0, 28),
-		position = UDim2.fromOffset(12, 68),
-		align = Enum.TextXAlignment.Center,
-		z = 63,
-	})
-	endBest = Kit.text(endPanel, {
-		Name = "Best",
-		text = "BEST WAVE 0",
-		textSize = Kit.TEXT,
-		color = Kit.colors.gold,
-		size = UDim2.new(1, -24, 0, 28),
-		position = UDim2.fromOffset(12, 100),
-		align = Enum.TextXAlignment.Center,
-		z = 63,
-	})
-	endNote = Kit.text(endPanel, {
-		Name = "Note",
-		text = "",
-		textSize = Kit.TEXT,
-		color = Kit.colors.muted,
-		size = UDim2.new(1, -24, 0, 24),
-		position = UDim2.fromOffset(12, 132),
-		align = Enum.TextXAlignment.Center,
-		z = 63,
-	})
-	Kit.action(endPanel, {
-		Name = "Retry",
-		text = "RETRY",
-		textSize = Kit.TEXT_BIG,
-		size = UDim2.new(1, -32, 0, 64),
-		position = UDim2.fromOffset(16, 172),
-		z = 63,
-		onClick = function()
-			Net.fire(Config.Remotes.StartWave)
-			if endScreen then
-				endScreen.Visible = false
-			end
-		end,
-	})
-
-	Kit.button(endPanel, {
-		Name = "Maps",
-		text = "CHANGE MAP",
-		textSize = Kit.TEXT,
-		kind = "dark",
-		size = UDim2.new(1, -32, 0, 64),
-		position = UDim2.fromOffset(16, 248),
-		z = 63,
-		onClick = function()
-			local maps = openModule("MapSheet")
-			if maps and type(maps.open) == "function" then
-				local ok, err = pcall(maps.open)
-				if not ok then
-					warn("[PixelRollersTD] maps failed: " .. tostring(err))
+		endTitle = Kit.text(endPanel, {
+			Name = "Title",
+			text = "BASE DOWN",
+			textSize = Kit.TEXT_HUGE,
+			color = Kit.colors.red,
+			size = UDim2.new(1, -24, 0, 44),
+			position = UDim2.fromOffset(12, 18),
+			align = Enum.TextXAlignment.Center,
+			z = 63,
+		})
+		endWave = Kit.text(endPanel, {
+			Name = "Wave",
+			text = "REACHED WAVE 0",
+			textSize = Kit.TEXT_BIG,
+			color = Kit.colors.white,
+			size = UDim2.new(1, -24, 0, 28),
+			position = UDim2.fromOffset(12, 68),
+			align = Enum.TextXAlignment.Center,
+			z = 63,
+		})
+		endBest = Kit.text(endPanel, {
+			Name = "Best",
+			text = "BEST WAVE 0",
+			textSize = Kit.TEXT,
+			color = Kit.colors.gold,
+			size = UDim2.new(1, -24, 0, 28),
+			position = UDim2.fromOffset(12, 100),
+			align = Enum.TextXAlignment.Center,
+			z = 63,
+		})
+		endNote = Kit.text(endPanel, {
+			Name = "Note",
+			text = "",
+			textSize = Kit.TEXT,
+			color = Kit.colors.muted,
+			size = UDim2.new(1, -24, 0, 24),
+			position = UDim2.fromOffset(12, 132),
+			align = Enum.TextXAlignment.Center,
+			z = 63,
+		})
+		Kit.action(endPanel, {
+			Name = "Retry",
+			text = "RETRY",
+			textSize = Kit.TEXT_BIG,
+			textScaled = true,
+			size = UDim2.new(1, -32, 0, 64),
+			position = UDim2.fromOffset(16, 172),
+			z = 63,
+			onClick = function()
+				Net.fire(Config.Remotes.StartWave)
+				if endScreen then
+					endScreen.Visible = false
 				end
-			end
-		end,
-	})
+			end,
+		})
+		Kit.button(endPanel, {
+			Name = "Maps",
+			text = "CHANGE MAP",
+			textSize = Kit.TEXT,
+			textScaled = true,
+			kind = "dark",
+			size = UDim2.new(1, -32, 0, 64),
+			position = UDim2.fromOffset(16, 248),
+			z = 63,
+			onClick = function()
+				local maps = openModule("MapSheet")
+				if maps and type(maps.open) == "function" then
+					pcall(maps.open)
+				end
+			end,
+		})
 	end)
 
-	-- Teaching hint: arrow back to the MENU (which holds ROLL).
-	step("roll hint", function()
-	hintBar = Kit.action(root, {
-		Name = "RollHint",
-		text = "<  ROLL A TOWER",
-		textSize = Kit.TEXT,
-		size = UDim2.new(1, -24, 0, 40),
-		position = UDim2.new(0, 12, 1, -200),
-		anchor = Vector2.new(0, 1),
-		onClick = function()
-			openRoll()
-		end,
-	})
-	hintBar.Visible = false
+	step("cards", function()
+		buildCards(State.get())
 	end)
-
 	step("layout", applyLayout)
 	step("refresh", function()
 		refresh(State.get())
 	end)
 
-	if workspace.CurrentCamera then
-		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyLayout)
+	-- First real size may not be known at build time. Wait for it, then lay
+	-- out once. Viewport changes are handled by the signal below.
+	task.spawn(function()
+		for _ = 1, 25 do
+			local size = root.AbsoluteSize
+			if size.X > 100 and size.Y > 100 then
+				applyLayout()
+				return
+			end
+			task.wait(0.2)
+		end
+	end)
+
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			if not testSize then
+				task.defer(applyLayout)
+			end
+		end)
 	end
 end
 
@@ -1016,8 +1008,6 @@ function Hud.start()
 	end
 	started = true
 
-	-- Coin pops fly to the coin chip. Effects owns the flight; this only says
-	-- where the chip is on screen.
 	local effects = getEffects()
 	if effects and type(effects.setCoinTarget) == "function" then
 		pcall(effects.setCoinTarget, function()
@@ -1046,12 +1036,10 @@ function Hud.start()
 	end)
 end
 
--- Kept for the old callers: Hud.openMenu() opens the menu sheet.
 function Hud.openMenu()
 	openMenu()
 end
 
--- Gamepad users need one entry point; MENU is it.
 function Hud.focusDefault()
 	local ok = pcall(function()
 		GuiService.SelectedObject = menuButton

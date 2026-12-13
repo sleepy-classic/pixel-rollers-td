@@ -44,15 +44,15 @@ local CLIENT_SCRIPTS = {
 }
 
 local CLIENT_UI = {
-	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "Settings",
+	"Theme", "Kit", "Sheet", "Screens", "Notify", "Hud", "HudLayout", "Settings",
 	"Placement", "TowerPanel", "RollScreen", "Collection", "Loadout",
 	"Shop", "Quests", "Achievements", "Leaderboard", "Daily", "State",
 	"Effects", "MenuSheet", "MapSheet", "Tutorial", "LayoutCheck",
 }
 
--- Every ModuleScript under PixelRollersTD (3 at the root + 23 in UI). A module
+-- Every ModuleScript under PixelRollersTD (3 at the root + 24 in UI). A module
 -- that is not in the lists above still cannot hide from this total.
-local EXPECTED_MODULES = 26
+local EXPECTED_MODULES = 27
 
 local function resolve(path)
 	local head, rest = string.match(path, "^([^%.]+)%.?(.*)$")

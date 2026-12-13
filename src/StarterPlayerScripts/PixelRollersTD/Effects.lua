@@ -449,7 +449,7 @@ function Effects.waveBanner(title, subtitle)
 			bannerFrame = Instance.new("Frame")
 			bannerFrame.Name = "WaveBanner"
 			bannerFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-			bannerFrame.Size = UDim2.new(0, 320, 0, 54)
+			bannerFrame.Size = UDim2.new(0, 320, 0, 64)
 			bannerFrame.Position = UDim2.fromScale(0.5, 0.34)
 			bannerFrame.BackgroundColor3 = Theme.colors.ink
 			bannerFrame.BackgroundTransparency = 0.1
@@ -465,19 +465,21 @@ function Effects.waveBanner(title, subtitle)
 			bannerTitle = Instance.new("TextLabel")
 			bannerTitle.Name = "Title"
 			bannerTitle.BackgroundTransparency = 1
-			bannerTitle.Size = UDim2.new(1, -16, 1, 0)
-			bannerTitle.Position = UDim2.fromOffset(8, 0)
+			bannerTitle.Size = UDim2.new(1, -20, 0, 28)
+			bannerTitle.Position = UDim2.fromOffset(10, 6)
 			bannerTitle.Font = Enum.Font.Arcade
 			bannerTitle.TextSize = 22
+			bannerTitle.TextScaled = true
 			bannerTitle.TextColor3 = Theme.colors.gold
 			bannerTitle.Parent = bannerFrame
 			bannerSub = Instance.new("TextLabel")
 			bannerSub.Name = "Sub"
 			bannerSub.BackgroundTransparency = 1
-			bannerSub.Size = UDim2.new(1, -16, 0, 16)
-			bannerSub.Position = UDim2.fromOffset(8, 36)
+			bannerSub.Size = UDim2.new(1, -20, 0, 20)
+			bannerSub.Position = UDim2.fromOffset(10, 36)
 			bannerSub.Font = Enum.Font.Arcade
-			bannerSub.TextSize = 12
+			bannerSub.TextSize = 14
+			bannerSub.TextScaled = true
 			bannerSub.TextColor3 = Theme.colors.muted
 			bannerSub.Parent = bannerFrame
 		end
