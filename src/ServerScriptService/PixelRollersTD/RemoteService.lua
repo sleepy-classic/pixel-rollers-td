@@ -98,6 +98,8 @@ local function towersFor(player)
 				shiny = tower.shiny == true,
 				level = tower.level or 1,
 				cellKey = tower.cellKey,
+				-- World position: the client draws a sell puff there. Read only.
+				position = tower.position,
 				kills = tower.kills or 0,
 				targeting = tower.targeting or "First",
 				costPaid = tower.costPaid or 0,

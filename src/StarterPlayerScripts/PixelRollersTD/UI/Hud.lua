@@ -74,6 +74,7 @@ local lastWave = nil
 local lastRunning = nil
 local lastTowerCount = nil
 local lastBaseHp = nil
+local lastIntermission = nil
 
 local function pulse(button)
 	if not button or not button.Parent then
@@ -526,21 +527,45 @@ local function refreshPreview(match)
 	end
 end
 
+local function popEndCard()
+	if not endPanel then
+		return
+	end
+	pcall(function()
+		local pop = endPanel:FindFirstChild("Pop")
+		if not pop then
+			pop = Instance.new("UIScale")
+			pop.Name = "Pop"
+			pop.Parent = endPanel
+		end
+		pop.Scale = 0.86
+		TweenService:Create(
+			pop,
+			TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1 }
+		):Play()
+	end)
+end
+
 local function refreshEndScreen(state, match)
 	if not endScreen then
 		return
 	end
 	local ended = match ~= nil and match.phase == "ended"
+	local appeared = ended and not endScreen.Visible
 	endScreen.Visible = ended
 	if not ended then
 		return
+	end
+	if appeared then
+		popEndCard()
 	end
 
 	local wave = math.floor(tonumber(match.wave) or 0)
 	local hp = math.floor(tonumber(match.baseHp) or 0)
 	local won = hp > 0
 	if endTitle then
-		endTitle.Text = won and "VICTORY" or "BASE DOWN"
+		endTitle.Text = won and "VICTORY" or "DEFEAT"
 		endTitle.TextColor3 = won and Kit.colors.gold or Kit.colors.red
 	end
 	if endWave then
@@ -635,6 +660,26 @@ local function refresh(state)
 		elseif wave > (lastWave or 0) then
 			pulse(startButton)
 		end
+		-- A new wave number means it just began: a short banner slides in.
+		if wave > (lastWave or 0) then
+			local effects = getEffects()
+			if effects and type(effects.waveBanner) == "function" then
+				local modifier = type(match and match.modifier) == "table"
+					and tostring(match.modifier.short or match.modifier.name or "") or ""
+				pcall(effects.waveBanner, "WAVE " .. tostring(wave), modifier)
+			end
+		end
+		-- A wave that just ended pays its reward: the coin counter flashes gold.
+		local intermission = match ~= nil and match.intermission == true
+		if lastIntermission ~= nil and intermission and not lastIntermission and coinText then
+			coinText.TextColor3 = Kit.colors.gold
+			TweenService:Create(
+				coinText,
+				TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ TextColor3 = Kit.colors.white }
+			):Play()
+		end
+		lastIntermission = intermission
 		if towerCount > (lastTowerCount or 0) then
 			popTowerCard(newestTowerId)
 		end
@@ -970,6 +1015,20 @@ function Hud.start()
 		return
 	end
 	started = true
+
+	-- Coin pops fly to the coin chip. Effects owns the flight; this only says
+	-- where the chip is on screen.
+	local effects = getEffects()
+	if effects and type(effects.setCoinTarget) == "function" then
+		pcall(effects.setCoinTarget, function()
+			if not coinText or not coinText.Parent then
+				return Vector2.new(90, 34)
+			end
+			local point = coinText.AbsolutePosition
+			local size = coinText.AbsoluteSize
+			return Vector2.new(point.X + size.X * 0.5, point.Y + size.Y * 0.5)
+		end)
+	end
 
 	local ok, err = pcall(build)
 	if not ok then

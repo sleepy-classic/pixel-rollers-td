@@ -493,7 +493,21 @@ local function advanceEnemy(enemy, delta)
 	enemy.position = position
 	enemy.direction = direction
 	if enemy.model and enemy.model.PrimaryPart then
-		enemy.model:PivotTo(CFrame.lookAt(position, position + direction))
+		-- Living motion only: a walk bob, a small lean, and the existing float
+		-- for flying enemies. `enemy.position` (used by every rule) never moves,
+		-- so this cannot change balance.
+		local clock = os.clock()
+		local phase = (enemy.uid or 0) * 0.7
+		local bob
+		if enemy.flying then
+			bob = enemy.bobOffset or 0
+		else
+			bob = math.abs(math.sin(clock * 6 + phase)) * 0.16
+		end
+		local lean = math.sin(clock * 2.2 + phase) * 0.055
+		enemy.model:PivotTo(
+			CFrame.lookAt(position + Vector3.new(0, bob, 0), position + direction) * CFrame.Angles(lean, 0, 0)
+		)
 	end
 end
 
@@ -648,7 +662,7 @@ end
 local function grantKillRewards(enemy)
 	local player = enemy.owner
 	if not player or not player.Parent then
-		return
+		return 0
 	end
 	local match = enemy.match
 	local economyModule = economy()
@@ -665,6 +679,8 @@ local function grantKillRewards(enemy)
 			economyModule.addCoins(player, coins)
 		end
 		economyModule.addXP(player, Config.Economy.XPPerKill * (enemy.isBoss and 12 or 1))
+		-- The client shows a coin pop for this exact amount when the enemy dies.
+		enemy.paidCoins = coins
 	end
 	local profileModule = data()
 	if profileModule then
@@ -676,6 +692,7 @@ local function grantKillRewards(enemy)
 	end
 	-- Position is the fourth argument: bounty towers pay for kills in range.
 	WaveService.onEnemyKilled:Fire(player, enemy.enemyId, enemy.isBoss, enemy.position)
+	return enemy.paidCoins or 0
 end
 
 -- ---------------------------------------------------------------- damage ----
@@ -753,6 +770,12 @@ function WaveService.hurt(enemy, amount, source, opts)
 				})
 			end
 		end
+		-- Kill credit belongs to the tower that landed the blow.
+		if source and type(source.kills) == "number" then
+			source.kills = source.kills + 1
+		end
+		-- Pay first, so the one death event can carry the coins for the pop.
+		local paid = grantKillRewards(enemy)
 		-- One small event per kill: the client turns it into flying pieces.
 		if enemy.owner then
 			local colors = enemy.def and enemy.def.colors or {}
@@ -761,18 +784,14 @@ function WaveService.hurt(enemy, amount, source, opts)
 				pos = enemy.position,
 				color = colors.accent or colors.base,
 				boss = enemy.isBoss == true,
+				coins = paid,
 			})
-		end
-		-- Kill credit belongs to the tower that landed the blow.
-		if source and type(source.kills) == "number" then
-			source.kills = source.kills + 1
 		end
 		removeEnemyFromArrays(enemy)
 		if enemy.model then
 			PoolService.release("enemy_" .. enemy.enemyId, enemy.model)
 			enemy.model = nil
 		end
-		grantKillRewards(enemy)
 		if enemy.isBoss and enemy.match then
 			notify(player, "Boss defeated!", "good")
 			shake(player, 4)

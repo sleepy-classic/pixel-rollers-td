@@ -53,6 +53,8 @@ local towersByPlayer = {}          -- [Player] = array of records
 local selectedUid = {}             -- [Player] = uid with a visible range ring
 local projectiles = {}             -- active projectile records
 local beams = {}                   -- active beam flash records
+local muzzles = {}                 -- active muzzle flashes
+local shocks = {}                  -- active expanding shock rings
 local stunUntil = {}               -- [Player] = os.clock() deadline
 local stunZones = {}               -- [Player] = { { untilAt, position, radius } }
 local playerEnemyCache = {}        -- [Player] = array (reused every frame)
@@ -134,23 +136,108 @@ local function buildMinionPart()
 	return part
 end
 
+-- A short neon streak that follows a bolt, and a tiny flash at the muzzle.
+-- Both are pooled with a small hard cap: the shader of a phone never sees a
+-- new Instance after the first shot.
+local function buildTrailPart()
+	local part = Instance.new("Part")
+	part.Name = "PixelTrail"
+	part.Size = Vector3.new(0.36, 0.36, 2)
+	part.Material = Enum.Material.Neon
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 0.35
+	return part
+end
+
+local function buildMuzzlePart()
+	local part = Instance.new("Part")
+	part.Name = "PixelMuzzle"
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.new(1.2, 1.2, 1.2)
+	part.Material = Enum.Material.Neon
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	return part
+end
+
+-- An expanding ring on the ground for area towers (splash, mortar, aura).
+local function buildShockPart()
+	local part = Instance.new("Part")
+	part.Name = "PixelShock"
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(0.16, 2, 2)
+	part.Material = Enum.Material.Neon
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	return part
+end
+
+-- Effect pool caps. These are the worst-case parts the game can draw for
+-- shots; SelfCheck prints the total and tools/juicetest.lua checks the sum.
+-- Only per-shot visuals are capped. Range rings and summoned minions are
+-- gameplay objects and keep the old, generous pool ceiling.
+local EFFECT_CAPS = {
+	projectile = 40,
+	trail = 36,
+	muzzle = 12,
+	beam = 20,
+	shock = 8,
+}
+
 PoolService.pool("projectile", buildProjectilePart, function(part)
 	part.Parent = nil
 	part.Transparency = 0
-end, 40)
+end, 12, EFFECT_CAPS.projectile)
+
+PoolService.pool("trail", buildTrailPart, function(part)
+	part.Parent = nil
+	part.Transparency = 0.35
+	part.Size = Vector3.new(0.36, 0.36, 2)
+end, 12, EFFECT_CAPS.trail)
+
+PoolService.pool("muzzle", buildMuzzlePart, function(part)
+	part.Parent = nil
+	part.Transparency = 0
+end, 6, EFFECT_CAPS.muzzle)
 
 PoolService.pool("beam", buildBeamPart, function(part)
 	part.Parent = nil
 	part.Transparency = 0
-end, 12)
+end, 8, EFFECT_CAPS.beam)
+
+PoolService.pool("shock", buildShockPart, function(part)
+	part.Parent = nil
+	part.Transparency = 0
+end, 4, EFFECT_CAPS.shock)
 
 PoolService.pool("ring", buildRingPart, function(part)
 	part.Parent = nil
-end, 8)
+end, 4)
 
 PoolService.pool("minion", buildMinionPart, function(part)
 	part.Parent = nil
-end, 8)
+end, 4)
+
+-- Read by SelfCheck: worst-case shot parts and how many are alive right now.
+function CombatService.effectBudget()
+	local active, cap = 0, 0
+	for name, limit in pairs(EFFECT_CAPS) do
+		local stats = PoolService.stats(name)
+		cap = cap + limit
+		active = active + (stats and stats.active or 0)
+	end
+	return active, cap
+end
 
 local visualFolder = nil
 local function visuals()
@@ -446,11 +533,65 @@ local function beamFlash(from, to, color)
 	beams[#beams + 1] = { part = part, life = 0, maxLife = 0.14 }
 end
 
+-- A muzzle flash: one pooled neon ball at the tower's head, gone in 0.1 s.
+-- It is skipped when the pool is empty, so a 16-tower board never queues up.
+local function muzzleFlash(tower, color)
+	local part = PoolService.acquire("muzzle")
+	if not part then
+		return
+	end
+	part.Color = color
+	part.Size = Vector3.new(1.2, 1.2, 1.2)
+	part.Transparency = 0.1
+	part.CFrame = CFrame.new(tower.position + Vector3.new(0, 2.2, 0))
+	part.Parent = visuals()
+	muzzles[#muzzles + 1] = { part = part, life = 0, maxLife = 0.11 }
+end
+
+-- A lightning arc that bends: the line is drawn as three short beams with a
+-- side offset in the middle, so it reads as a curve, not a straight stick.
+local function arcFlash(from, to, color)
+	local delta = to - from
+	local distance = delta.Magnitude
+	if distance < 0.5 then
+		return
+	end
+	local side = delta:Cross(Vector3.new(0, 1, 0))
+	if side.Magnitude < 0.01 then
+		side = Vector3.new(1, 0, 0)
+	else
+		side = side.Unit
+	end
+	local bow = math.min(3.5, distance * 0.22) * (math.random() < 0.5 and -1 or 1)
+	local midA = from:Lerp(to, 0.34) + side * bow * 0.7
+	local midB = from:Lerp(to, 0.67) + side * bow
+	beamFlash(from, midA, color)
+	beamFlash(midA, midB, color)
+	beamFlash(midB, to, color)
+end
+
+-- An expanding shock ring on the ground. Area towers use it on every hit.
+local function shockRing(position, radius, color)
+	local part = PoolService.acquire("shock")
+	if not part then
+		return
+	end
+	local size = math.max(3, (tonumber(radius) or 6) * 0.7)
+	part.Color = color or Color3.fromRGB(255, 200, 120)
+	part.Transparency = 0.15
+	part.Size = Vector3.new(0.16, size, size)
+	part.CFrame = CFrame.new(position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	part.Parent = visuals()
+	shocks[#shocks + 1] = { part = part, life = 0, maxLife = 0.3, size = size }
+end
+
 local function spawnProjectile(tower, target, damage, options)
 	options = options or {}
 	local part = PoolService.acquire("projectile")
 	if not part then
-		return
+		-- The pool is full. Never drop the damage: the caller applies the hit
+		-- at once, so a crowded board loses only the bolt, not the shot.
+		return false
 	end
 	local color = (tower.base.colors and tower.base.colors.accent) or Color3.fromRGB(255, 220, 140)
 	part.Color = color
@@ -458,15 +599,31 @@ local function spawnProjectile(tower, target, damage, options)
 	part.Size = Vector3.new(scale, scale, scale)
 	part.CFrame = CFrame.new(tower.position + Vector3.new(0, 2, 0))
 	part.Parent = visuals()
+
+	-- A short trail follows the bolt. It is its own pooled part, released with
+	-- the bolt, so the cost stays one extra part per shot in flight.
+	local trail = PoolService.acquire("trail")
+	if trail then
+		trail.Color = color
+		trail.Transparency = 0.4
+		trail.Size = Vector3.new(0.36, 0.36, 1.6)
+		trail.CFrame = CFrame.lookAt(part.Position, part.Position + Vector3.new(0, 0, 1)) * CFrame.new(0, 0, 0.8)
+		trail.Parent = visuals()
+	end
+	muzzleFlash(tower, color)
+
 	projectiles[#projectiles + 1] = {
 		part = part,
+		trail = trail,
 		tower = tower,
 		target = target,
 		damage = damage,
 		speed = options.speed or 70,
 		options = options,
 		lastPosition = target.position,
+		lastTrailPosition = tower.position + Vector3.new(0, 2, 0),
 	}
+	return true
 end
 
 -- ------------------------------------------------------------- abilities ----
@@ -523,6 +680,7 @@ local function applyHit(tower, target, damage, options)
 				WaveService.hurt(enemy, damage * mult, tower, {})
 			end
 		end
+		shockRing(target.position, radius, tower.base.colors and tower.base.colors.accent)
 	elseif ability == "slow" then
 		if target.alive then
 			target.effects.slowUntil = now + (params.duration or 2)
@@ -568,7 +726,7 @@ local function applyHit(tower, target, damage, options)
 				break
 			end
 			hit[nextTarget] = true
-			beamFlash(source.position + Vector3.new(0, 2, 0), nextTarget.position + Vector3.new(0, 2, 0), Color3.fromRGB(150, 220, 255))
+			arcFlash(source.position + Vector3.new(0, 2, 0), nextTarget.position + Vector3.new(0, 2, 0), Color3.fromRGB(150, 220, 255))
 			WaveService.hurt(nextTarget, chainDamage, tower, {})
 			source = nextTarget
 		end
@@ -598,6 +756,7 @@ local function applyHit(tower, target, damage, options)
 				WaveService.hurt(enemy, damage * mult, tower, {})
 			end
 		end
+		shockRing(target.position, radius, tower.base.colors and tower.base.colors.accent)
 	elseif ability == "trueDamage" then
 		-- True damage towers pierce a short line of enemies.
 		local pierce = math.max(0, (params.pierce or 0) - 1)
@@ -762,6 +921,7 @@ local function fire(tower, enemies)
 		local ramp = math.min(params.rampCap or 0.6, (params.rampPerSecond or 0.06) * (tower.beamTime or 0))
 		local colour = (tower.base.colors and tower.base.colors.accent) or Color3.fromRGB(140, 240, 255)
 		beamFlash(tower.position + Vector3.new(0, 3, 0), target.position + Vector3.new(0, 1.6, 0), colour)
+		muzzleFlash(tower, colour)
 		applyHit(tower, target, damage * (1 + ramp), { crit = crit, armorPierce = params.armorPierce or 0.25 })
 		return
 	end
@@ -783,7 +943,9 @@ local function fire(tower, enemies)
 			end
 		end
 		for _, enemy in ipairs(targets) do
-			spawnProjectile(tower, enemy, damage, { crit = crit, speed = 95, size = 0.45 })
+			if not spawnProjectile(tower, enemy, damage, { crit = crit, speed = 95, size = 0.45 }) then
+				applyHit(tower, enemy, damage, { crit = crit })
+			end
 		end
 		return
 	end
@@ -792,7 +954,9 @@ local function fire(tower, enemies)
 		return
 	end
 
-	spawnProjectile(tower, target, damage, { crit = crit })
+	if not spawnProjectile(tower, target, damage, { crit = crit }) then
+		applyHit(tower, target, damage, { crit = crit })
+	end
 end
 
 -- ----------------------------------------------------------------- auras ----
@@ -1052,11 +1216,27 @@ local function updateProjectiles(dt)
 				applyHit(projectile.tower, target, projectile.damage, projectile.options)
 				finished = true
 			else
-				projectile.part.CFrame = CFrame.new(position + delta.Unit * step)
+				position = position + delta.Unit * step
+				projectile.part.CFrame = CFrame.new(position)
+				-- Stretch the pooled trail over the last step, so a bolt reads as a
+				-- streak and not as a floating ball.
+				local trail = projectile.trail
+				if trail and trail.Parent then
+					local from = projectile.lastTrailPosition or position
+					local length = (position - from).Magnitude
+					if length > 0.05 then
+						trail.Size = Vector3.new(0.36, 0.36, math.min(2.6, length * 2.2))
+						trail.CFrame = CFrame.lookAt((position + from) * 0.5, position)
+					end
+				end
+				projectile.lastTrailPosition = position
 			end
 		end
 		if finished then
 			PoolService.release("projectile", projectile.part)
+			if projectile.trail then
+				PoolService.release("trail", projectile.trail)
+			end
 			table.remove(projectiles, index)
 		end
 	end
@@ -1071,6 +1251,36 @@ local function updateBeams(dt)
 		if alpha >= 1 then
 			PoolService.release("beam", beam.part)
 			table.remove(beams, index)
+		end
+	end
+end
+
+local function updateMuzzles(dt)
+	for index = #muzzles, 1, -1 do
+		local flash = muzzles[index]
+		flash.life = flash.life + dt
+		local alpha = flash.life / flash.maxLife
+		flash.part.Transparency = 0.1 + alpha * 0.9
+		local scale = 1.2 + alpha * 0.9
+		flash.part.Size = Vector3.new(scale, scale, scale)
+		if alpha >= 1 then
+			PoolService.release("muzzle", flash.part)
+			table.remove(muzzles, index)
+		end
+	end
+end
+
+local function updateShocks(dt)
+	for index = #shocks, 1, -1 do
+		local shock = shocks[index]
+		shock.life = shock.life + dt
+		local alpha = shock.life / shock.maxLife
+		local diameter = shock.size * (1 + alpha * 1.8)
+		shock.part.Size = Vector3.new(0.16, diameter, diameter)
+		shock.part.Transparency = 0.15 + alpha * 0.85
+		if alpha >= 1 then
+			PoolService.release("shock", shock.part)
+			table.remove(shocks, index)
 		end
 	end
 end
@@ -1093,12 +1303,121 @@ local function rebuildEnemyCache()
 	end
 end
 
+-- ------------------------------------------------------------- tower idle ---
+-- One shared 8 Hz tick for every tower on every board. Each tower caches the
+-- parts it moves once; after that the tick only writes a CFrame or a Size, so
+-- 16 towers cost ~48 property writes per tick and nothing is created.
+--   cube / tall / wide / twin -> the barrel assembly turns toward the nearest
+--                                enemy (a slow turret scan)
+--   ring                      -> the ring of nodes spins (a fan)
+--   orb / dome / spike        -> the crystal or crown glows on and off
+local IDLE_TICK = 0.08
+local idleClock = IDLE_TICK
+
+local function nearestEnemyFor(tower)
+	local list = playerEnemyCache[tower.owner]
+	if not list then
+		return nil
+	end
+	local best, bestDistance = nil, math.huge
+	for index = 1, #list do
+		local enemy = list[index]
+		if enemy.alive then
+			local distance = (enemy.position - tower.position).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = enemy, distance
+			end
+		end
+	end
+	return best
+end
+
+local function idleSpecFor(tower)
+	local model = tower.model
+	if not model or tower.isMinion or not model:IsA("Model") then
+		return nil
+	end
+	local shape = tower.base.shape or "cube"
+	local kind, names
+	if shape == "ring" then
+		kind = "spin"
+		names = { "Ring1", "Ring2", "Ring3", "Ring4", "Ring5", "Ring6" }
+	elseif shape == "orb" or shape == "dome" or shape == "spike" then
+		kind = "glow"
+		names = { "Crown", "Crystal" }
+	else
+		kind = "aim"
+		names = { "Barrel", "Eye", "HeadL", "HeadR" }
+	end
+	local inverse = CFrame.new(tower.position):Inverse()
+	local parts = {}
+	for _, name in ipairs(names) do
+		local part = model:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			parts[#parts + 1] = {
+				part = part,
+				rel = inverse * part.CFrame,
+				baseSize = part.Size,
+			}
+		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	return { kind = kind, parts = parts, phase = math.random() * 6.28, yaw = 0 }
+end
+
+local function updateIdle(dt, now)
+	for _, tower in pairs(CombatService.towers) do
+		local spec = tower.idle
+		if spec == nil then
+			spec = idleSpecFor(tower) or false
+			tower.idle = spec
+		end
+		if spec then
+			local origin = CFrame.new(tower.position)
+			if spec.kind == "aim" then
+				local enemy = nearestEnemyFor(tower)
+				if enemy then
+					-- The barrel and the eye sit on -Z, so add pi to face the enemy.
+					local targetYaw = math.atan2(enemy.position.X - tower.position.X, enemy.position.Z - tower.position.Z) + math.pi
+					local current = spec.yaw or 0
+					local turn = ((targetYaw - current + math.pi) % (math.pi * 2)) - math.pi
+					spec.yaw = current + math.clamp(turn, -1.6 * dt, 1.6 * dt)
+				end
+				for _, entry in ipairs(spec.parts) do
+					entry.part.CFrame = origin * CFrame.Angles(0, spec.yaw or 0, 0) * entry.rel
+				end
+			elseif spec.kind == "spin" then
+				spec.yaw = (spec.yaw or 0) - 1.6 * dt
+				for _, entry in ipairs(spec.parts) do
+					entry.part.CFrame = origin * CFrame.Angles(0, spec.yaw, 0) * entry.rel
+				end
+			else
+				-- A slow breathe: the neon core fades in and out and swells a little.
+				local pulse = 0.5 + 0.5 * math.sin(now * 2.1 + spec.phase)
+				for _, entry in ipairs(spec.parts) do
+					entry.part.Transparency = 0.12 + pulse * 0.4
+					entry.part.Size = entry.baseSize * (1 + pulse * 0.07)
+				end
+			end
+		end
+	end
+end
+
 RunService.Heartbeat:Connect(function(dt)
 	local step = math.min(dt, 0.2)
 	NOW = os.clock()
 	rebuildEnemyCache()
 	updateProjectiles(step)
 	updateBeams(step)
+	updateMuzzles(step)
+	updateShocks(step)
+	idleClock = idleClock + step
+	if idleClock >= IDLE_TICK then
+		updateIdle(idleClock, NOW)
+		idleClock = 0
+	end
 
 	for uid, tower in pairs(CombatService.towers) do
 		local owner = tower.owner

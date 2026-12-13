@@ -77,6 +77,7 @@ local hintLabel = nil
 local cellCache = { at = 0, list = {} }
 local connections = {}
 local started = false
+local lastPoppedCellKey = nil
 
 local PREVIEW_COLOR = Color3.fromRGB(120, 255, 180)
 local BLOCKED_COLOR = Color3.fromRGB(255, 90, 90)
@@ -359,6 +360,35 @@ local function ensureHighlight()
 end
 
 -- Move the preview onto a cell and tint it by validity.
+-- The ghost lands on a new cell with a small scale pop (1 -> 0.86 -> 1 in
+-- 0.14 s). Only on a cell change, never per frame.
+local function snapGhost()
+	if not previewModel then
+		return
+	end
+	if lastPoppedCellKey == activeCellKey then
+		return
+	end
+	lastPoppedCellKey = activeCellKey
+	pcall(function()
+		previewModel:ScaleTo(0.86)
+		task.delay(0.07, function()
+			if previewModel and previewModel.Parent then
+				pcall(function()
+					previewModel:ScaleTo(0.94)
+				end)
+			end
+		end)
+		task.delay(0.14, function()
+			if previewModel and previewModel.Parent then
+				pcall(function()
+					previewModel:ScaleTo(1)
+				end)
+			end
+		end)
+	end)
+end
+
 local function showOnCell(cell)
 	activeCell = cell
 	activeCellKey = cell and cell:GetAttribute("CellKey") or nil
@@ -379,6 +409,7 @@ local function showOnCell(cell)
 		previewModel = buildPreviewParts(tower)
 	end
 	previewModel:PivotTo(CFrame.new(top))
+	snapGhost()
 	showReachRing(tower, top)
 
 	local free = cellIsFree(cell, occupiedKeys())
@@ -602,9 +633,14 @@ local function placeHere()
 
 	Net.fire(Config.Remotes.Place, activeTowerId, activeCellKey)
 
+	local color = tower.colors and tower.colors.accent or PALETTE.gold
 	if Effects and Effects.burst then
 		local top = activeCell.Position + Vector3.new(0, 1.5, 0)
-		Effects.burst(top, tower.colors and tower.colors.accent or PALETTE.gold, 14)
+		Effects.burst(top, color, 14)
+	end
+	-- The landing ring: one pooled ripple under the new tower.
+	if Effects and type(Effects.placeRipple) == "function" then
+		pcall(Effects.placeRipple, activeCell.Position, color)
 	end
 
 	-- Stay in build mode for fast rebuilds while the wallet allows it.

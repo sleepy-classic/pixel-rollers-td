@@ -489,7 +489,12 @@ function Theme.towerIcon(tower, pixels, shiny)
 		return cached:Clone()
 	end
 
-	local pattern = PATTERNS[tower.shape or "cube"] or PATTERNS.cube
+	-- Every tower carries its own 8x8 `icon` (Towers.icons). The shape pattern
+	-- is only the fallback for a record that has no icon yet.
+	local pattern = tower.icon
+	if type(pattern) ~= "table" or #pattern ~= 8 then
+		pattern = PATTERNS[tower.shape or "cube"] or PATTERNS.cube
+	end
 	local colors = tower.colors or {}
 	local base = colors.base or Theme.colors.blue
 	local accent = colors.accent or Theme.colors.gold

@@ -27,10 +27,14 @@ local PoolService = {}
 
 local pools = {}
 
+-- A pool that passes no `cap` keeps the old, generous ceiling (enemy models
+-- need it: 120 can be alive at once). A visual pool passes a small `cap`, and
+-- that number is the hard limit for its parts.
 local DEFAULT_CAP = 200
 
 -- Register (or fetch) a pool. Safe to call on every spawn: the first call wins.
-function PoolService.pool(name, buildFn, resetFn, size)
+-- size = objects to build now, cap = hard ceiling for the pool.
+function PoolService.pool(name, buildFn, resetFn, size, cap)
 	local existing = pools[name]
 	if existing then
 		if size and existing.cap < size then
@@ -42,7 +46,7 @@ function PoolService.pool(name, buildFn, resetFn, size)
 		name = name,
 		build = buildFn,
 		reset = resetFn,
-		cap = math.max(size or 0, DEFAULT_CAP),
+		cap = math.max(size or 0, cap or DEFAULT_CAP),
 		free = {},
 		active = 0,
 		total = 0,
@@ -129,6 +133,21 @@ function PoolService.stats(name)
 		return nil
 	end
 	return { free = #pool.free, active = pool.active, total = pool.total, cap = pool.cap }
+end
+
+-- Read-only audit used by SelfCheck: every pool must stay at or under its cap.
+-- Returns total active parts, total cap and the list of any pool over its cap.
+function PoolService.audit()
+	local active, cap = 0, 0
+	local over = {}
+	for name, pool in pairs(pools) do
+		active = active + pool.active
+		cap = cap + pool.cap
+		if pool.active > pool.cap then
+			table.insert(over, string.format("%s active=%d cap=%d", name, pool.active, pool.cap))
+		end
+	end
+	return active, cap, over
 end
 
 return PoolService

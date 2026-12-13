@@ -41,6 +41,7 @@ local State = require(UI:WaitForChild("State"))
 local Notify = require(UI:WaitForChild("Notify"))
 local Screens = require(UI:WaitForChild("Screens"))
 local Placement = require(UI:WaitForChild("Placement"))
+local Effects = require(UI:WaitForChild("Effects"))
 
 local player = Players.LocalPlayer
 local colors = Kit.colors
@@ -502,6 +503,10 @@ local function render()
 		size = UDim2.new(1, 0, 0, Kit.TALL_BIG),
 		order = 60,
 		onClick = function()
+			-- A short puff where the tower stood, so a sell reads as a sell.
+			if Effects and type(Effects.towerPop) == "function" and typeof(record.position) == "Vector3" then
+				pcall(Effects.towerPop, record.position + Vector3.new(0, 1, 0), tower.colors and tower.colors.accent or Theme.colors.gold)
+			end
 			Net.fire(Config.Remotes.Sell, record.uid)
 			TowerPanel.close()
 		end,

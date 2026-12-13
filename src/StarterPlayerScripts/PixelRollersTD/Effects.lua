@@ -26,6 +26,9 @@ local Effects = {}
 
 local DAMAGE_POOL = 34
 local PARTICLE_POOL = 72
+local FLASH_POOL = 12
+local RIPPLE_POOL = 6
+local COIN_POOL = 8
 
 local enabled = true
 local soundEnabled = true
@@ -37,7 +40,23 @@ local damagePool = {}
 local damageIndex = 0
 local particlePool = {}
 local particleIndex = 0
+local flashPool = {}
+local flashIndex = 0
+local activeFlashes = {}
+local ripplePool = {}
+local rippleIndex = 0
+local activeRipples = {}
+local coinPool = {}
+local coinIndex = 0
 local effectFolder = nil
+
+-- The coin counter's screen position. Hud sets it once; the coin pop flies
+-- toward it. A safe default keeps the effect working on its own.
+local coinTarget = nil
+
+function Effects.setCoinTarget(fn)
+	coinTarget = type(fn) == "function" and fn or nil
+end
 
 -- Built-in Roblox sounds only: no uploaded assets, nothing to moderate.
 local SOUNDS = {
@@ -203,30 +222,95 @@ local function burst(worldPosition, color, count)
 	end
 end
 
+-- Hit flash: a pooled neon ball, driven by the one effect heartbeat below.
+-- The old version made a Part per hit and a Debris timer per hit.
+local function newFlash()
+	local part = Instance.new("Part")
+	part.Name = "HitFlash"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.new(1, 1, 1)
+	part.Transparency = 1
+	part.Position = Vector3.new(0, -600, 0)
+	part.Parent = ensureFolder()
+	return part
+end
+
 local function hitFlash(worldPosition, color)
 	if not enabled then
 		return
 	end
-	local folder = ensureFolder()
-	local flash = Instance.new("Part")
-	flash.Name = "Flash"
-	flash.Anchored = true
-	flash.CanCollide = false
-	flash.CanQuery = false
-	flash.CanTouch = false
-	flash.Material = Enum.Material.Neon
-	flash.Shape = Enum.PartType.Ball
-	flash.Size = Vector3.new(1, 1, 1)
-	flash.Color = color or Theme.colors.gold
-	flash.Transparency = 0.25
-	flash.Position = worldPosition
-	flash.Parent = folder
-	TweenService:Create(
-		flash,
-		TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(4, 4, 4), Transparency = 1 }
-	):Play()
-	Debris:AddItem(flash, 0.35)
+	if #flashPool == 0 then
+		for _ = 1, FLASH_POOL do
+			table.insert(flashPool, newFlash())
+		end
+	end
+	flashIndex = flashIndex % #flashPool + 1
+	local part = flashPool[flashIndex]
+	if not part or not part.Parent then
+		return
+	end
+	part.Color = color or Theme.colors.gold
+	part.Size = Vector3.new(1, 1, 1)
+	part.Transparency = 0.25
+	part.CFrame = CFrame.new(worldPosition)
+	table.insert(activeFlashes, { part = part, life = 0, maxLife = 0.22, size = 1 })
+end
+
+-- A flat ring that ripples out from a placement or a sell. Pooled, six at most.
+local function newRipple()
+	local part = Instance.new("Part")
+	part.Name = "Ripple"
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(0.16, 4, 4)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Transparency = 1
+	part.Position = Vector3.new(0, -600, 0)
+	part.Parent = ensureFolder()
+	return part
+end
+
+local function ripple(worldPosition, color, size)
+	if not enabled then
+		return
+	end
+	if #ripplePool == 0 then
+		for _ = 1, RIPPLE_POOL do
+			table.insert(ripplePool, newRipple())
+		end
+	end
+	rippleIndex = rippleIndex % #ripplePool + 1
+	local part = ripplePool[rippleIndex]
+	if not part or not part.Parent then
+		return
+	end
+	local diameter = math.max(2, tonumber(size) or 6)
+	part.Color = color or Theme.colors.gold
+	part.Size = Vector3.new(0.16, diameter, diameter)
+	part.Transparency = 0.2
+	part.CFrame = CFrame.new(worldPosition + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	table.insert(activeRipples, { part = part, life = 0, maxLife = 0.34, size = diameter })
+end
+
+-- Placement feel: the ring ripple under a tower that lands, and a short puff
+-- when one is sold.
+function Effects.placeRipple(worldPosition, color)
+	ripple(worldPosition, color, 7)
+end
+
+function Effects.towerPop(worldPosition, color)
+	ripple(worldPosition, color, 5)
+	burst(worldPosition + Vector3.new(0, 1, 0), color, 8)
 end
 
 -- ------------------------------------------------------------ death pieces --
@@ -284,48 +368,229 @@ local function deathBurst(worldPosition, color, boss)
 	end
 end
 
--- --------------------------------------------------------------- screen flash --
--- A red wash over the screen when the base takes a hit. Its own ScreenGui, so it
--- never joins the HUD layout, and it is gone in 0.3 s.
+-- ------------------------------------------------------- juice overlays ----
+-- Everything here lives in its own ScreenGui, so the HUD layout check never
+-- sees it and the HUD rects never move. Each layer is built once and reused.
+local function playerGui()
+	local player = Players.LocalPlayer
+	if not player then
+		return nil
+	end
+	return player:FindFirstChildOfClass("PlayerGui")
+end
+
+local function overlay(name, displayOrder)
+	local parent = playerGui()
+	if not parent then
+		return nil
+	end
+	local layer = parent:FindFirstChild(name)
+	if layer then
+		return layer
+	end
+	layer = Instance.new("ScreenGui")
+	layer.Name = name
+	layer.IgnoreGuiInset = true
+	layer.ResetOnSpawn = false
+	layer.DisplayOrder = displayOrder
+	layer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	layer.Parent = parent
+	return layer
+end
+
+local flashLayer, flashFrame = nil, nil
+
+-- A red wash over the screen when the base takes a hit. One frame, reused.
 function Effects.screenFlash(color)
 	if not enabled then
 		return
 	end
-	local player = Players.LocalPlayer
-	if not player then
-		return
-	end
-	local playerGui = player:FindFirstChildOfClass("PlayerGui")
-	if not playerGui then
-		return
-	end
 	local ok = pcall(function()
-		local layer = Instance.new("ScreenGui")
-		layer.Name = "PRTD_HitFlash"
-		layer.IgnoreGuiInset = true
-		layer.ResetOnSpawn = false
-		layer.DisplayOrder = 200
-
-		local frame = Instance.new("Frame")
-		frame.Name = "Flash"
-		frame.Size = UDim2.fromScale(1, 1)
-		frame.BackgroundColor3 = color or Color3.fromRGB(255, 60, 60)
-		frame.BackgroundTransparency = 0.55
-		frame.BorderSizePixel = 0
-		frame.Active = false
-		frame.Parent = layer
-		layer.Parent = playerGui
-
+		if not flashLayer or not flashLayer.Parent then
+			flashLayer = overlay("PRTD_HitFlash", 200)
+			if not flashLayer then
+				return
+			end
+			flashFrame = Instance.new("Frame")
+			flashFrame.Name = "Flash"
+			flashFrame.Size = UDim2.fromScale(1, 1)
+			flashFrame.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+			flashFrame.BackgroundTransparency = 1
+			flashFrame.BorderSizePixel = 0
+			flashFrame.Active = false
+			flashFrame.Parent = flashLayer
+		end
+		if not flashFrame then
+			return
+		end
+		flashFrame.BackgroundColor3 = color or Color3.fromRGB(255, 60, 60)
+		flashFrame.BackgroundTransparency = 0.55
 		TweenService:Create(
-			frame,
+			flashFrame,
 			TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{ BackgroundTransparency = 1 }
 		):Play()
-		Debris:AddItem(layer, 0.32)
 	end)
-	if not ok then
+end
+
+-- A short wave-start banner: in 0.14 s, hold 0.15 s, out 0.14 s.
+local bannerLayer, bannerFrame, bannerTitle, bannerSub = nil, nil, nil, nil
+
+function Effects.waveBanner(title, subtitle)
+	if not enabled then
 		return
 	end
+	pcall(function()
+		if not bannerLayer or not bannerLayer.Parent then
+			bannerLayer = overlay("PRTD_Juice", 40)
+			if not bannerLayer then
+				return
+			end
+			bannerFrame = Instance.new("Frame")
+			bannerFrame.Name = "WaveBanner"
+			bannerFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+			bannerFrame.Size = UDim2.new(0, 320, 0, 54)
+			bannerFrame.Position = UDim2.fromScale(0.5, 0.34)
+			bannerFrame.BackgroundColor3 = Theme.colors.ink
+			bannerFrame.BackgroundTransparency = 0.1
+			bannerFrame.BorderSizePixel = 0
+			bannerFrame.Parent = bannerLayer
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 12)
+			corner.Parent = bannerFrame
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = Theme.colors.gold
+			stroke.Thickness = 2
+			stroke.Parent = bannerFrame
+			bannerTitle = Instance.new("TextLabel")
+			bannerTitle.Name = "Title"
+			bannerTitle.BackgroundTransparency = 1
+			bannerTitle.Size = UDim2.new(1, -16, 1, 0)
+			bannerTitle.Position = UDim2.fromOffset(8, 0)
+			bannerTitle.Font = Enum.Font.Arcade
+			bannerTitle.TextSize = 22
+			bannerTitle.TextColor3 = Theme.colors.gold
+			bannerTitle.Parent = bannerFrame
+			bannerSub = Instance.new("TextLabel")
+			bannerSub.Name = "Sub"
+			bannerSub.BackgroundTransparency = 1
+			bannerSub.Size = UDim2.new(1, -16, 0, 16)
+			bannerSub.Position = UDim2.fromOffset(8, 36)
+			bannerSub.Font = Enum.Font.Arcade
+			bannerSub.TextSize = 12
+			bannerSub.TextColor3 = Theme.colors.muted
+			bannerSub.Parent = bannerFrame
+		end
+		if not bannerFrame then
+			return
+		end
+		bannerTitle.Text = tostring(title or "")
+		bannerSub.Text = tostring(subtitle or "")
+		bannerFrame.Position = UDim2.fromScale(0.5, 0.30)
+		bannerFrame.BackgroundTransparency = 1
+		bannerTitle.TextTransparency = 1
+		bannerSub.TextTransparency = 1
+		TweenService:Create(
+			bannerFrame,
+			TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.fromScale(0.5, 0.34), BackgroundTransparency = 0.1 }
+		):Play()
+		TweenService:Create(bannerTitle, TweenInfo.new(0.14), { TextTransparency = 0 }):Play()
+		TweenService:Create(bannerSub, TweenInfo.new(0.14), { TextTransparency = 0 }):Play()
+		task.delay(0.29, function()
+			if not bannerFrame then
+				return
+			end
+			TweenService:Create(
+				bannerFrame,
+				TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+				{ Position = UDim2.fromScale(0.5, 0.38), BackgroundTransparency = 1 }
+			):Play()
+			TweenService:Create(bannerTitle, TweenInfo.new(0.14), { TextTransparency = 1 }):Play()
+			TweenService:Create(bannerSub, TweenInfo.new(0.14), { TextTransparency = 1 }):Play()
+		end)
+	end)
+end
+
+-- A coin pop: a gold token flies from the kill to the coin counter. Pooled
+-- labels in their own ScreenGui; at most eight are in the air at once.
+local coinLayer = nil
+
+local function buildCoin()
+	local parent = overlay("PRTD_CoinPop", 150)
+	if not parent then
+		return nil
+	end
+	coinLayer = parent
+	local label = Instance.new("TextLabel")
+	label.Name = "Coin"
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Size = UDim2.fromOffset(48, 22)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Arcade
+	label.TextSize = 16
+	label.TextColor3 = Theme.colors.gold
+	label.TextStrokeTransparency = 0.3
+	label.TextStrokeColor3 = Theme.colors.ink
+	label.Text = ""
+	label.Visible = false
+	label.Parent = parent
+	return label
+end
+
+function Effects.coinPop(worldPosition, amount)
+	if not enabled then
+		return
+	end
+	local value = tonumber(amount) or 0
+	if value <= 0 then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local screen, onScreen = camera:WorldToViewportPoint(worldPosition)
+	if not onScreen then
+		return
+	end
+	if #coinPool == 0 then
+		for _ = 1, COIN_POOL do
+			local label = buildCoin()
+			if label then
+				table.insert(coinPool, label)
+			end
+		end
+	end
+	if #coinPool == 0 then
+		return
+	end
+	coinIndex = coinIndex % #coinPool + 1
+	local label = coinPool[coinIndex]
+	if not label or not label.Parent then
+		return
+	end
+	label.Text = "+" .. Util.formatNumber(value)
+	label.Position = UDim2.fromOffset(screen.X, screen.Y)
+	label.TextTransparency = 0
+	label.Visible = true
+	local target = Vector2.new(90, 34)
+	if coinTarget then
+		local ok, point = pcall(coinTarget)
+		if ok and typeof(point) == "Vector2" then
+			target = point
+		end
+	end
+	TweenService:Create(
+		label,
+		TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = UDim2.fromOffset(target.X, target.Y), TextTransparency = 0.15 }
+	):Play()
+	task.delay(0.44, function()
+		if label and label.Parent then
+			label.Visible = false
+		end
+	end)
 end
 
 -- -------------------------------------------------------------- camera shake --
@@ -396,10 +661,36 @@ function Effects.start()
 	started = true
 	ensureFolder()
 
-	-- Decay the shake every frame; cheap and frame-rate independent.
+	-- One heartbeat for the whole effect layer: shake decay, hit flashes and
+	-- ring ripples. No Instance is created here, ever.
 	RunService.Heartbeat:Connect(function(delta)
 		if shakeAmount > 0 then
 			shakeAmount = math.max(0, shakeAmount - delta * 9)
+		end
+		for index = #activeFlashes, 1, -1 do
+			local flash = activeFlashes[index]
+			flash.life = flash.life + delta
+			local alpha = flash.life / flash.maxLife
+			flash.part.Size = Vector3.new(1 + alpha * 2.6, 1 + alpha * 2.6, 1 + alpha * 2.6)
+			flash.part.Transparency = 0.25 + alpha * 0.75
+			if alpha >= 1 then
+				flash.part.Transparency = 1
+				flash.part.Position = Vector3.new(0, -600, 0)
+				table.remove(activeFlashes, index)
+			end
+		end
+		for index = #activeRipples, 1, -1 do
+			local ripple = activeRipples[index]
+			ripple.life = ripple.life + delta
+			local alpha = ripple.life / ripple.maxLife
+			local diameter = ripple.size * (1 + alpha * 1.6)
+			ripple.part.Size = Vector3.new(0.16, diameter, diameter)
+			ripple.part.Transparency = 0.2 + alpha * 0.8
+			if alpha >= 1 then
+				ripple.part.Transparency = 1
+				ripple.part.Position = Vector3.new(0, -600, 0)
+				table.remove(activeRipples, index)
+			end
 		end
 	end)
 
@@ -417,6 +708,8 @@ function Effects.start()
 				return
 			end
 			damageNumber(position, payload.amount or 0, payload.crit == true)
+			-- Impact reads even when the number is small: a quick flash at the hit.
+			hitFlash(position, payload.crit and Theme.colors.gold or Theme.colors.white)
 			if payload.crit then
 				burst(position, Theme.colors.gold, 4)
 			end
@@ -448,6 +741,8 @@ function Effects.start()
 			end
 			local color = typeof(payload.color) == "Color3" and payload.color or nil
 			deathBurst(position + Vector3.new(0, 1, 0), color, payload.boss == true)
+			-- A kill that pays sends coins to the counter.
+			Effects.coinPop(position + Vector3.new(0, 1.4, 0), payload.coins)
 		end)
 	end
 end
@@ -457,5 +752,6 @@ Effects.damageNumber = damageNumber
 Effects.burst = burst
 Effects.hitFlash = hitFlash
 Effects.deathBurst = deathBurst
+Effects.ripple = ripple
 
 return Effects

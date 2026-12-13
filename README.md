@@ -100,7 +100,7 @@ StarterPlayer
     └── PixelRollersTD
         ├── Main         (LocalScript) entry point, camera, module start-up
         ├── State        client-side snapshot store
-        ├── Effects      screen shake, damage numbers, pixel particles
+        ├── Effects      shake, damage numbers, hit flashes, ripples, coin pops, wave banner
         ├── SelfCheck    path + layout check, prints PASS or the missing list
         └── UI
             ├── Kit, Sheet            phone-first widgets and the sheet host
@@ -195,6 +195,9 @@ Automated (run here, no Roblox needed):
 - [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 448 / 484 / 554
       parts with a `Ground` slab, `SpawnLintel`, `BaseCrystal`, `MapModifier`, 139-162 tagged
       build pads and 9-14 waypoints. Exit 0. Run it with `lune run tools/maptest.lua`.
+- [x] `tools/juicetest.lua` (headless): 31 unique 8x8 card icons, effect pool cap 252 parts
+      (limit 300), no `Instance.new` inside a `Heartbeat` / `RenderStepped` /
+      `BindToRenderStep` body. Exit 0. Run it with `lune run tools/juicetest.lua`.
 - [x] `tools/balancesim.lua` (headless): 31 towers, 27 abilities, three upgrades and a special
       each, 19 enemies (14 normal + 5 bosses) each with a counter, waves 1-60 with boss waves at
       10/20/30/40/50/60, three map modifiers, no 3x health spike in waves 1-40. Exit 0.

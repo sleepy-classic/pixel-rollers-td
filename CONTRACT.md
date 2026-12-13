@@ -118,7 +118,8 @@ RemoteService.pushState(player)  -- sends full State snapshot
     autoNext,         -- true when the next wave is queued
     preview,          -- Waves.preview(nextWave), for the HUD strip
     modifier,         -- { id, name, short } of the map
-    towers = { {uid, towerId, stars, shiny, level, cellKey, kills, targeting} },
+    towers = { {uid, towerId, stars, shiny, level, cellKey, position, kills, targeting} },
+                        -- position = Vector3, read-only, used for the sell puff
     waveReward, nextWave,
   },
   rollCost = 100, roll10Cost = 900,
@@ -137,7 +138,20 @@ RemoteFunction: `GetLeaderboard` () -> array of `{name, wave, rank}`.
 
 Server -> client (RemoteEvent): `State` (snapshot), `RollResult` (array), `Notify`
 ({text, kind}), `WaveEvent` ({kind = "started"|"cleared"|"boss"|"lost"|"endless", wave,
-reward}), `Damage` ({pos = Vector3, amount, crit}), `Shake` (power), `Leaderboard` (array).
+reward, coins}), `Damage` ({pos = Vector3, amount, crit}), `Shake` (power), `Leaderboard` (array).
+
+`WaveEvent` `death` carries `coins` (the amount just paid), so the client can fly a coin pop
+to the counter. `state.match.towers[i].position` is sent for the same reason.
+
+## Effects
+
+`Effects` (client) owns every screen effect: pooled damage numbers, particles, hit flashes,
+ring ripples and coin pops, plus the wave banner, the base flash and the camera shake.
+`CombatService` owns the world effects: pooled bolts, trails, muzzle flashes, beams, shock
+rings and minions. Two rules are checked: every pool stays under its cap, and no
+`Instance.new` sits inside a `Heartbeat` / `RenderStepped` / `BindToRenderStep` body.
+`SelfCheck.effects()` prints `[PRTD Effects] ...` at boot; `tools/juicetest.lua` re-checks
+the caps and the loop rule without Roblox.
 
 Every client->server handler is wrapped by `RemoteService.limit(player, key, cost)`; a rejected
 call returns silently.

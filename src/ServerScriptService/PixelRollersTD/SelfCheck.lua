@@ -103,9 +103,47 @@ function SelfCheck.content()
 	return towers, enemies, maps
 end
 
+-- Effect budget. Two rules from the juice pass:
+--   * no pool may hold more active parts than its cap
+--   * the worst-case shot parts must stay under 300, the phone budget
+-- Prints one line and returns true / false plus any problem strings.
+function SelfCheck.effects()
+	local problems = {}
+	local poolModule = script.Parent:FindFirstChild("PoolService")
+	if poolModule then
+		local okPools, PoolService = pcall(require, poolModule)
+		if okPools and type(PoolService.audit) == "function" then
+			local active, cap, over = PoolService.audit()
+			for _, line in ipairs(over) do
+				table.insert(problems, "effect pool over cap: " .. line)
+			end
+			print(string.format("[PRTD Effects] pools active=%d cap=%d over=%d", active, cap, #over))
+		end
+	end
+	local combatModule = script.Parent:FindFirstChild("CombatService")
+	if combatModule then
+		local okCombat, CombatService = pcall(require, combatModule)
+		if okCombat and type(CombatService.effectBudget) == "function" then
+			local active, cap = CombatService.effectBudget()
+			local under = cap <= 300
+			if not under then
+				table.insert(problems, string.format("effect budget %d parts is over the 300 limit", cap))
+			end
+			print(string.format("[PRTD Effects] shot parts active=%d cap=%d limit=300 %s", active, cap, under and "PASS" or "FAIL"))
+		end
+	end
+	return #problems == 0, problems
+end
+
 function SelfCheck.run()
 	local missing = {}
 	SelfCheck.content()
+	local budgetOk, budgetProblems = SelfCheck.effects()
+	if not budgetOk then
+		for _, line in ipairs(budgetProblems or {}) do
+			table.insert(missing, line)
+		end
+	end
 	local checked = 0
 
 	local function expect(path, className)
