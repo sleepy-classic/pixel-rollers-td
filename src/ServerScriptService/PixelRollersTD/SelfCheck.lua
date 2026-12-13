@@ -135,12 +135,88 @@ function SelfCheck.effects()
 	return #problems == 0, problems
 end
 
+-- Look (art) budget. One line per board: parts, lights and clutter pieces
+-- against the phone limits. It reads the built boards, so it runs after a
+-- player joins (SelfCheck.checkBoards and any later SelfCheck.run).
+local ART_PART_LIMIT = 6000
+local ART_LIGHT_LIMIT = 20
+local ART_CLUTTER_MIN = 12
+local ART_KINDS_MIN = 3
+
+function SelfCheck.art()
+	local problems = {}
+	local folder = Workspace:FindFirstChild("PixelRollersTD_Maps")
+	if not folder then
+		return true, problems
+	end
+	local boards = 0
+	for _, board in ipairs(folder:GetChildren()) do
+		if board:IsA("Folder") then
+			boards += 1
+			local parts, lights, textures, clutter = 0, 0, 0, 0
+			local kinds = {}
+			for _, item in ipairs(board:GetDescendants()) do
+				if item:IsA("BasePart") then
+					parts += 1
+					if item.Material ~= Enum.Material.SmoothPlastic then
+						textures += 1
+					end
+					local kind = item:GetAttribute("Clutter")
+					if kind then
+						clutter += 1
+						kinds[tostring(kind)] = true
+					end
+				elseif item.ClassName == "PointLight" or item.ClassName == "SpotLight" or item.ClassName == "SurfaceLight" then
+					lights += 1
+				end
+			end
+			local kindCount = 0
+			for _ in pairs(kinds) do
+				kindCount += 1
+			end
+			local ok = true
+			if parts >= ART_PART_LIMIT then
+				ok = false
+				table.insert(problems, string.format("%s has %d parts (limit %d)", board.Name, parts, ART_PART_LIMIT))
+			end
+			if lights >= ART_LIGHT_LIMIT then
+				ok = false
+				table.insert(problems, string.format("%s has %d lights (limit %d)", board.Name, lights, ART_LIGHT_LIMIT))
+			end
+			if clutter < ART_CLUTTER_MIN then
+				ok = false
+				table.insert(problems, string.format("%s has %d clutter parts (minimum %d)", board.Name, clutter, ART_CLUTTER_MIN))
+			end
+			if kindCount < ART_KINDS_MIN then
+				ok = false
+				table.insert(problems, string.format("%s has %d clutter kinds (minimum %d)", board.Name, kindCount, ART_KINDS_MIN))
+			end
+			if textures < parts then
+				ok = false
+				table.insert(problems, string.format("%s has %d flat-colour parts", board.Name, parts - textures))
+			end
+			print(string.format(
+				"[PRTD Art] %s parts=%d/%d lights=%d/%d clutter=%d kinds=%d texture=%d%% %s",
+				board.Name, parts, ART_PART_LIMIT, lights, ART_LIGHT_LIMIT, clutter, kindCount,
+				parts > 0 and math.floor(textures / parts * 100) or 0, ok and "PASS" or "FAIL"
+			))
+		end
+	end
+	return #problems == 0, problems
+end
+
 function SelfCheck.run()
 	local missing = {}
 	SelfCheck.content()
 	local budgetOk, budgetProblems = SelfCheck.effects()
 	if not budgetOk then
 		for _, line in ipairs(budgetProblems or {}) do
+			table.insert(missing, line)
+		end
+	end
+	local artOk, artProblems = SelfCheck.art()
+	if not artOk then
+		for _, line in ipairs(artProblems or {}) do
 			table.insert(missing, line)
 		end
 	end
@@ -251,6 +327,12 @@ function SelfCheck.checkBoards()
 	end
 	local boards = 0
 	local missing = {}
+	local artOk, artProblems = SelfCheck.art()
+	if not artOk then
+		for _, line in ipairs(artProblems or {}) do
+			table.insert(missing, line)
+		end
+	end
 	for _, board in ipairs(mapsFolder:GetChildren()) do
 		if board:IsA("Folder") then
 			boards += 1

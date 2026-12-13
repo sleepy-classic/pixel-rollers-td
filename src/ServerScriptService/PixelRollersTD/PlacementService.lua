@@ -104,7 +104,9 @@ local function buildTowerModel(record)
 		piece.CanCollide = false
 		piece.CanQuery = false
 		piece.CanTouch = false
-		piece.CastShadow = false
+		-- Towers cast a contact shadow onto their pad: this is what stops a
+		-- built machine reading as a sticker on the map.
+		piece.CastShadow = true
 		piece.Material = material or bodyMaterial
 		piece.Color = color
 		piece.Size = size
@@ -144,9 +146,13 @@ local function buildTowerModel(record)
 	)
 
 	local darkTrim = baseColor:Lerp(Config.Palette.ink, 0.35)
+	local panel = baseColor:Lerp(Config.Palette.ink, 0.55)
 	local shape = tower.shape or "cube"
 	if shape == "tall" then
 		part("Body", Vector3.new(2.8, 7, 2.8), Vector3.new(0, 4.6, 0), baseColor)
+		part("PanelL", Vector3.new(0.14, 5.6, 1.5), Vector3.new(-1.47, 4.6, 0), panel, metalMaterial)
+		part("PanelR", Vector3.new(0.14, 5.6, 1.5), Vector3.new(1.47, 4.6, 0), panel, metalMaterial)
+		part("Band", Vector3.new(3.1, 0.4, 3.1), Vector3.new(0, 2.9, 0), darkTrim, metalMaterial)
 		part("Shoulder", Vector3.new(3.4, 0.8, 3.4), Vector3.new(0, 8.0, 0), darkTrim, metalMaterial)
 		part("Head", Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 9.0, 0), baseColor, metalMaterial)
 		part("Barrel", Vector3.new(0.6, 0.6, 3.4), Vector3.new(0, 9.0, -2.0), darkTrim, metalMaterial)
@@ -155,6 +161,8 @@ local function buildTowerModel(record)
 	elseif shape == "twin" then
 		part("BodyL", Vector3.new(2, 4.6, 2), Vector3.new(-1.8, 3.3, 0), baseColor)
 		part("BodyR", Vector3.new(2, 4.6, 2), Vector3.new(1.8, 3.3, 0), baseColor)
+		part("PanelL", Vector3.new(0.12, 3.4, 1.2), Vector3.new(-2.83, 3.3, 0), panel, metalMaterial)
+		part("PanelR", Vector3.new(0.12, 3.4, 1.2), Vector3.new(2.83, 3.3, 0), panel, metalMaterial)
 		part("HeadL", Vector3.new(2.2, 1, 2.2), Vector3.new(-1.8, 6.1, 0), baseColor, metalMaterial)
 		part("HeadR", Vector3.new(2.2, 1, 2.2), Vector3.new(1.8, 6.1, 0), baseColor, metalMaterial)
 		part("Bridge", Vector3.new(4.2, 0.8, 2.4), Vector3.new(0, 6.7, 0), darkTrim, metalMaterial)
@@ -162,6 +170,8 @@ local function buildTowerModel(record)
 		part("Eye", Vector3.new(1.4, 0.4, 0.3), Vector3.new(0, 6.1, -1.2), accent, Enum.Material.Neon)
 	elseif shape == "ring" then
 		part("Core", Vector3.new(2.8, 3.4, 2.8), Vector3.new(0, 2.5, 0), baseColor)
+		part("CollarLow", Vector3.new(3.1, 0.35, 3.1), Vector3.new(0, 1.4, 0), panel, metalMaterial)
+		part("CollarHigh", Vector3.new(3.1, 0.35, 3.1), Vector3.new(0, 3.7, 0), panel, metalMaterial)
 		for index = 1, 6 do
 			local angle = (index / 6) * math.pi * 2
 			part(
@@ -176,6 +186,7 @@ local function buildTowerModel(record)
 		part("Crown", Vector3.new(1.4, 0.6, 1.4), Vector3.new(0, 5.3, 0), accent, Enum.Material.Neon)
 	elseif shape == "spike" then
 		part("Body", Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
+		part("Panel", Vector3.new(2.2, 1.2, 0.12), Vector3.new(0, 1.9, -1.82), panel, metalMaterial)
 		part("Body2", Vector3.new(2.6, 2, 2.6), Vector3.new(0, 4.0, 0), baseColor, metalMaterial)
 		part("Head", Vector3.new(1.8, 1.4, 1.8), Vector3.new(0, 5.7, 0), baseColor, metalMaterial)
 		part("Crown", Vector3.new(1.2, 2.6, 1.2), Vector3.new(0, 7.4, 0), accent, Enum.Material.Neon)
@@ -185,6 +196,8 @@ local function buildTowerModel(record)
 	elseif shape == "orb" then
 		part("Body", Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
 		part("Body2", Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, metalMaterial)
+		part("PanelL", Vector3.new(0.12, 1.0, 2.2), Vector3.new(-2.32, 3.2, 0), panel, metalMaterial)
+		part("PanelR", Vector3.new(0.12, 1.0, 2.2), Vector3.new(2.32, 3.2, 0), panel, metalMaterial)
 		part("Head", Vector3.new(3.4, 1.4, 3.4), Vector3.new(0, 4.5, 0), baseColor, metalMaterial)
 		part("Crown", Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accent, Enum.Material.Neon, Enum.PartType.Ball)
 		part("FinL", Vector3.new(0.6, 1, 2), Vector3.new(-2.2, 3.2, 0), accent, Enum.Material.Neon)
@@ -192,6 +205,8 @@ local function buildTowerModel(record)
 	elseif shape == "dome" then
 		-- Glacier Field: a stepped ice dome with a crystal core.
 		part("Body", Vector3.new(4.4, 2.2, 4.4), Vector3.new(0, 2.0, 0), baseColor)
+		part("PanelL", Vector3.new(0.12, 1.4, 2.4), Vector3.new(-2.22, 2.0, 0), panel, metalMaterial)
+		part("PanelR", Vector3.new(0.12, 1.4, 2.4), Vector3.new(2.22, 2.0, 0), panel, metalMaterial)
 		part("Dome1", Vector3.new(4.0, 1.0, 4.0), Vector3.new(0, 3.4, 0), baseColor, metalMaterial)
 		part("Dome2", Vector3.new(3.0, 1.0, 3.0), Vector3.new(0, 4.3, 0), baseColor:Lerp(accent, 0.25), metalMaterial)
 		part("Dome3", Vector3.new(2.0, 1.0, 2.0), Vector3.new(0, 5.2, 0), baseColor:Lerp(accent, 0.45), metalMaterial)
@@ -201,6 +216,8 @@ local function buildTowerModel(record)
 	elseif shape == "wide" then
 		-- Mortar Pit: a low tracked chassis with one raised barrel.
 		part("Body", Vector3.new(6.0, 1.6, 4.4), Vector3.new(0, 1.7, 0), baseColor)
+		part("PanelL", Vector3.new(0.12, 1.0, 2.6), Vector3.new(-3.02, 1.7, 0), panel, metalMaterial)
+		part("PanelR", Vector3.new(0.12, 1.0, 2.6), Vector3.new(3.02, 1.7, 0), panel, metalMaterial)
 		part("TrackL", Vector3.new(1.0, 1.2, 4.6), Vector3.new(-2.6, 0.8, 0), darkTrim, metalMaterial)
 		part("TrackR", Vector3.new(1.0, 1.2, 4.6), Vector3.new(2.6, 0.8, 0), darkTrim, metalMaterial)
 		part("Head", Vector3.new(2.4, 1.2, 2.4), Vector3.new(0, 3.0, 0), baseColor, metalMaterial)
@@ -209,6 +226,9 @@ local function buildTowerModel(record)
 		part("Eye", Vector3.new(1.4, 0.4, 0.3), Vector3.new(0, 3.0, -1.35), accent, Enum.Material.Neon)
 	else -- cube
 		part("Body", Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
+		part("PanelL", Vector3.new(0.12, 2.6, 1.6), Vector3.new(-2.22, 2.6, 0), panel, metalMaterial)
+		part("PanelR", Vector3.new(0.12, 2.6, 1.6), Vector3.new(2.22, 2.6, 0), panel, metalMaterial)
+		part("Bolt", Vector3.new(1.6, 0.2, 0.2), Vector3.new(0, 1.4, -2.28), darkTrim, metalMaterial)
 		part("Head", Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, metalMaterial)
 		part("Barrel", Vector3.new(0.8, 0.8, 3.2), Vector3.new(0, 5.0, -1.9), darkTrim, metalMaterial)
 		part("Crown", Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 6.0, 0), accent, Enum.Material.Neon)

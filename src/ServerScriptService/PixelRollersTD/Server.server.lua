@@ -58,6 +58,29 @@ print(string.format(
 --   require(game.ServerScriptService.PixelRollersTD.SelfCheck).run()
 SelfCheck.start()
 
+-- A board only exists after a player joins, so the art budget line is printed
+-- from a short poll. It stops after the first board (or after 30 seconds) and
+-- never runs when nobody joins.
+task.spawn(function()
+	for _ = 1, 30 do
+		task.wait(1)
+		local folder = workspace:FindFirstChild("PixelRollersTD_Maps")
+		local found = false
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				if child:IsA("Folder") then
+					found = true
+					break
+				end
+			end
+		end
+		if found then
+			SelfCheck.checkBoards()
+			break
+		end
+	end
+end)
+
 -- DataService keeps its own PlayerAdded / PlayerRemoving / BindToClose wiring.
 -- Keeping this script short makes the load order above the only thing to read.
 return nil

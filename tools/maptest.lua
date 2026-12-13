@@ -387,6 +387,9 @@ for _, map in ipairs(Maps.list) do
 		failures = failures + 1
 	else
 		local parts, pads, cellKeyPads = 0, 0, 0
+		local lights, flatParts, clutter, markers = 0, 0, 0, 0
+		local kinds, materials = {}, {}
+		local named = {}
 		for _, node in ipairs(board.folder:GetDescendants()) do
 			if node:IsA("BasePart") then
 				parts = parts + 1
@@ -396,17 +399,43 @@ for _, map in ipairs(Maps.list) do
 				if CollectionService:HasTag(node, "TDBuildCell") then
 					pads = pads + 1
 				end
+				-- Every map part must use a real material, not flat plastic.
+				local material = tostring(node.Material)
+				materials[material] = true
+				if string.find(material, "SmoothPlastic") then
+					flatParts = flatParts + 1
+				end
+				local kind = node:GetAttribute("Clutter")
+				if kind then
+					clutter = clutter + 1
+					kinds[tostring(kind)] = true
+				end
+				local name = node.Name or ""
+				named[name] = (named[name] or 0) + 1
+			elseif node.ClassName == "PointLight" or node.ClassName == "SpotLight" or node.ClassName == "SurfaceLight" then
+				lights = lights + 1
 			end
 		end
+		markers = named.PadMarker or 0
 
 		local ground = board.folder:FindFirstChild("Ground", true)
 		local lintel = board.folder:FindFirstChild("SpawnLintel", true)
 		local crystal = board.folder:FindFirstChild("BaseCrystal", true)
 		local waypoints = board.waypoints and #board.waypoints or 0
 
+		local function countKeys(tbl)
+			local total = 0
+			for _ in pairs(tbl) do
+				total = total + 1
+			end
+			return total
+		end
+		local kindCount = countKeys(kinds)
+		local materialCount = countKeys(materials)
+
 		print(string.format(
-			"  parts=%d pads=%d waypoints=%d folder=%s",
-			parts, pads, waypoints, board.folder.Name
+			"  parts=%d pads=%d lights=%d clutter=%d kinds=%d materials=%d flat=%d",
+			parts, pads, lights, clutter, kindCount, materialCount, flatParts
 		))
 		check("ground slab", ground ~= nil and ground:IsA("BasePart"))
 		check("spawn gate", lintel ~= nil and lintel:IsA("BasePart"))
@@ -415,12 +444,33 @@ for _, map in ipairs(Maps.list) do
 		check("waypoints", waypoints >= 2, tostring(waypoints))
 		check("part count", parts >= 20, tostring(parts))
 		check("folder owner", board.folder:GetAttribute("OwnerUserId") == player.UserId)
+
+		-- Look checks: texture, clutter, part budget, light budget, shape kit.
+		check("part budget", parts < 6000, parts .. "/6000")
+		check("light budget", lights < 20, lights .. "/20")
+		check("textured floor", (named.GroundTile or 0) >= 100, (named.GroundTile or 0) .. " tiles")
+		check("road cobbles", (named.PathStone or 0) >= 200, (named.PathStone or 0) .. " stones")
+		check("road edges", (named.PathEdge or 0) >= 100, (named.PathEdge or 0) .. " edge stones")
+		check("pad markers", markers == pads, markers .. " markers for " .. pads .. " pads")
+		check("base structure", (named.BaseArchTop or 0) >= 1 and (named.BaseBanner or 0) >= 2 and (named.BaseCore or 0) >= 1,
+			"arch+banners+core")
+		check("clutter pieces", clutter >= 12, tostring(clutter))
+		check("clutter kinds", kindCount >= 3, tostring(kindCount))
+		check("material kinds", materialCount >= 6, tostring(materialCount))
+		check("no flat plastic", flatParts == 0, flatParts .. " flat parts")
+		if map.id == "neon" then
+			check("clover detail", (named.Clover or 0) >= 20, (named.Clover or 0) .. " clover")
+		elseif map.id == "candy" then
+			check("slab cracks", (named.Crack or 0) >= 20, (named.Crack or 0) .. " cracks")
+		else
+			check("glowing seams", (named.Seam or 0) >= 40, (named.Seam or 0) .. " seams")
+		end
 	end
 end
 
 print("")
 if failures == 0 then
-	print("RESULT: PASS — every map built ground, path, pads, spawn and base")
+	print("RESULT: PASS — every map built a textured floor, road, base, pads, clutter and light rig")
 	process.exit(0)
 else
 	print(string.format("RESULT: FAIL — %d check(s) failed", failures))

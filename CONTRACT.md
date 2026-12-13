@@ -225,7 +225,10 @@ rewardBase, rewardPerWave, endlessHpGrowth = 1.35, ...). `Waves.Build` reads tho
 ```lua
 {
   id = "neon", name = "Neon Circuit", order = 1,
-  theme = { ground = Color3, path = Color3, accent = Color3, sky = Color3, fog = Color3 },
+  theme = { ground = Color3, path = Color3, accent = Color3, sky = Color3, fog = Color3,
+            mood = { key, fill, rim, clock, fogStart, fogEnd, atmosphereColor,
+                     atmosphereDensity, atmosphereHaze, bloomThreshold, bloomIntensity,
+                     saturation, contrast, exposure } },
   modifier = { id, name, short, desc, enemySpeed = 1, waveCoins = 1, towerDamage = 1,
                burn = { dps, duration } | nil },   -- applied by WaveService / CombatService
   origin = Vector3.new(-120, 0, -120),   -- world position of grid cell (1,1)
@@ -239,6 +242,33 @@ rewardBase, rewardPerWave, endlessHpGrowth = 1.35, ...). `Waves.Build` reads tho
 
 `MapService.cellWorld(map, x, z)` returns the world position of a cell, `MapService.isBuildable(map, key)`
 returns boolean. Cell key is `"x:z"` with 1-based grid indices.
+
+### Map look (build rules)
+
+`MapService` builds every board from one shape kit, so the three maps look like levels, not plates:
+
+- **Floor.** Real materials only. Map 1 is grass with clover and dirt patches, map 2 sandstone
+  slabs with cracks, map 3 basalt with glowing seams. One tile per open cell, a joint gap between
+  tiles, no SmoothPlastic anywhere.
+- **Road.** Stone bed, four cobbles per cell, low edge stones on both sides and a neon centre
+  dash every fifth cell. The lane must read from the phone camera at a glance.
+- **Base.** Stone platform and contact shadow, gate pillars, arch and keystone, brick walls with
+  a cap course, two banners, two gate lamps, and the glowing core behind the gate (the hero
+  light, 4 brightness, 42 range).
+- **Pads.** Stone plate, second step, neon trim ring and a centre marker, so an empty pad still
+  looks built. Only the plate is tagged `TDBuildCell` and carries `CellKey`.
+- **Clutter.** Five prop kinds per map (crates, barrels, fence, bush, rocks, ruins, sign), built
+  from boxes, cylinders and balls. 20+ props, 80+ parts, all on blocked cells, never on the road.
+- **Light rig.** Warm key from the low sun plus the gate and core lights; cool fill from the sky
+  ambient; one coloured rim per map (gold / teal / red-orange) on the base pillars. Atmosphere
+  density 0.3, haze 1.6, glare 0.4; bloom threshold 0.9 intensity 0.5 only on light sources;
+  ColorCorrection saturation 1.1 contrast 1.06. Lighting is applied per client in `Main`.
+- **Budget.** Under 6,000 parts and under 20 lights per board (`PointLight` / `SpotLight` /
+  `SurfaceLight`), StreamingEnabled on, effects still pooled.
+
+`SelfCheck.art()` prints `[PRTD Art] <board> parts=... lights=... clutter=... kinds=...
+ texture=... PASS|FAIL` for every built board (after the first join). `tools/maptest.lua`
+asserts the same numbers, plus the floor, road, base and pad pieces, without Roblox.
 
 ## UI rules
 

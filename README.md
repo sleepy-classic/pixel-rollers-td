@@ -62,7 +62,7 @@ Workspace
 ├── Baseplate                       (from good.rbxlx)
 ├── SpawnLocation                   (moved away from every map slot)
 └── PixelRollersTD_Maps             (created at runtime: one board per player)
-    └── Map_<mapId>_<userId>        (ground, path, build pads, decor, base crystal)
+    └── Map_<mapId>_<userId>        (textured ground, road, pads, clutter, gate and base)
 
 ReplicatedStorage
 └── PixelRollersTD                  (Folder, shared modules)
@@ -186,15 +186,18 @@ Other owner tasks:
 
 Automated (run here, no Roblox needed):
 
-- [x] `python3 build.py` — Rojo 7.7.1 exits 0 and writes `PixelRollersTD.rbxlx` (563,243 bytes)
-      and `PixelRollersTD.rbxl` (230,349 bytes).
-- [x] Built place check — 43 scripts, every one inside a service, and every built `Source` matches
-      its `.lua` file byte for byte (489,946 bytes of Luau). Workspace, Lighting, ReplicatedStorage,
+- [x] `python3 build.py` — Rojo 7.7.1 exits 0 and writes `PixelRollersTD.rbxlx` (627,452 bytes)
+      and `PixelRollersTD.rbxl` (255,739 bytes).
+- [x] Built place check — 51 scripts, every one inside a service, and every built `Source` matches
+      its `.lua` file byte for byte (608,687 bytes of Luau). Workspace, Lighting, ReplicatedStorage,
       ServerScriptService, ServerStorage, StarterPlayer and StarterGui are all present.
 - [x] `luau-compile` passes on all 51 source files.
-- [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 448 / 484 / 554
-      parts with a `Ground` slab, `SpawnLintel`, `BaseCrystal`, `MapModifier`, 139-162 tagged
-      build pads and 9-14 waypoints. Exit 0. Run it with `lune run tools/maptest.lua`.
+- [x] `tools/maptest.lua` (headless, stubbed engine): all three maps build 2,061 / 2,047 /
+      2,461 parts (limit 6,000) and 8 / 7 / 15 lights (limit 20), with a textured floor
+      (454 / 436 / 366 tiles), 332-592 road cobbles, 20+ clutter props (80+ pieces, 5 kinds),
+      a `BaseArchTop`, two `BaseBanner`s and a `BaseCore`, a `PadMarker` on every build pad,
+      10-12 material kinds and no SmoothPlastic part. Exit 0. Run it with
+      `lune run tools/maptest.lua`.
 - [x] `tools/juicetest.lua` (headless): 31 unique 8x8 card icons, effect pool cap 252 parts
       (limit 300), no `Instance.new` inside a `Heartbeat` / `RenderStepped` /
       `BindToRenderStep` body. Exit 0. Run it with `lune run tools/juicetest.lua`.
@@ -219,6 +222,10 @@ In Studio, please check (I could not run Studio here, so these are unverified):
       round MENU button below. Nothing else during a wave.
 - [ ] Every panel opens as a full-height sheet and closes with the big X.
 - [ ] `[PRTD Layout] PASS` in the client output (LayoutCheck: no overlaps, nothing off screen).
+- [ ] `[PRTD Art] Map_... parts=.../6000 lights=.../20 clutter=... kinds=... texture=100% PASS`
+      prints a few seconds after the first join (one line per built board).
+- [ ] The spawn-to-base frame looks like a store page: lit gate arch, banners, glowing core,
+      a textured floor and a readable road. (I could not see the game here, so this is unverified.)
 - [ ] ROLL: x1 and x10 spend coins, the reels spin, cards show rarity glow, NEW and star tags
       are right, Legendary+ shakes the screen and plays a sound.
 - [ ] Pity: after 49 non-Epic rolls the next roll is Epic or better.

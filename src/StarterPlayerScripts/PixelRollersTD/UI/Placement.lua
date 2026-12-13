@@ -234,19 +234,26 @@ local function buildPreviewParts(tower)
 	part(Vector3.new(6.4, 0.8, 6.4), Vector3.new(0, 0.4, 0), baseColor, Enum.Material.Concrete)
 
 	local darkTrim = baseColor:Lerp(PALETTE.ink, 0.35)
+	local panelColor = baseColor:Lerp(PALETTE.ink, 0.55)
 	local shape = tower.shape or "cube"
 	if shape == "tall" then
 		part(Vector3.new(2.8, 7, 2.8), Vector3.new(0, 4.6, 0), baseColor)
+		part(Vector3.new(0.14, 5.6, 1.5), Vector3.new(-1.47, 4.6, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(0.14, 5.6, 1.5), Vector3.new(1.47, 4.6, 0), panelColor, Enum.Material.Metal)
 		part(Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 9.0, 0), baseColor, Enum.Material.Metal)
 		part(Vector3.new(0.6, 0.6, 3.4), Vector3.new(0, 9.0, -2.0), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(1.2, 0.8, 1.2), Vector3.new(0, 9.8, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "twin" then
 		part(Vector3.new(2, 4.6, 2), Vector3.new(-1.8, 3.3, 0), baseColor)
 		part(Vector3.new(2, 4.6, 2), Vector3.new(1.8, 3.3, 0), baseColor)
+		part(Vector3.new(0.12, 3.4, 1.2), Vector3.new(-2.83, 3.3, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(0.12, 3.4, 1.2), Vector3.new(2.83, 3.3, 0), panelColor, Enum.Material.Metal)
 		part(Vector3.new(4.2, 0.8, 2.4), Vector3.new(0, 6.7, 0), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(4.6, 0.4, 2.6), Vector3.new(0, 7.2, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "ring" then
 		part(Vector3.new(2.8, 3.4, 2.8), Vector3.new(0, 2.5, 0), baseColor)
+		part(Vector3.new(3.1, 0.35, 3.1), Vector3.new(0, 1.4, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(3.1, 0.35, 3.1), Vector3.new(0, 3.7, 0), panelColor, Enum.Material.Metal)
 		for index = 1, 6 do
 			local angle = (index / 6) * math.pi * 2
 			part(
@@ -259,19 +266,26 @@ local function buildPreviewParts(tower)
 		part(Vector3.new(1.4, 0.6, 1.4), Vector3.new(0, 5.3, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "spike" then
 		part(Vector3.new(3.6, 2.2, 3.6), Vector3.new(0, 1.9, 0), baseColor)
+		part(Vector3.new(2.2, 1.2, 0.12), Vector3.new(0, 1.9, -1.82), panelColor, Enum.Material.Metal)
 		part(Vector3.new(2.6, 2, 2.6), Vector3.new(0, 4.0, 0), baseColor, Enum.Material.Metal)
 		part(Vector3.new(1.2, 2.6, 1.2), Vector3.new(0, 7.4, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "orb" then
 		part(Vector3.new(4, 2, 4), Vector3.new(0, 1.8, 0), baseColor)
 		part(Vector3.new(4.6, 1.6, 4.6), Vector3.new(0, 3.2, 0), darkTrim, Enum.Material.Metal)
+		part(Vector3.new(0.12, 1.0, 2.2), Vector3.new(-2.32, 3.2, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(0.12, 1.0, 2.2), Vector3.new(2.32, 3.2, 0), panelColor, Enum.Material.Metal)
 		part(Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 5.9, 0), accentColor, Enum.Material.Neon, Enum.PartType.Ball)
 	elseif shape == "dome" then
 		part(Vector3.new(4.4, 2.2, 4.4), Vector3.new(0, 2.0, 0), baseColor)
+		part(Vector3.new(0.12, 1.4, 2.4), Vector3.new(-2.22, 2.0, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(0.12, 1.4, 2.4), Vector3.new(2.22, 2.0, 0), panelColor, Enum.Material.Metal)
 		part(Vector3.new(4.0, 1.0, 4.0), Vector3.new(0, 3.4, 0), baseColor, Enum.Material.Metal)
 		part(Vector3.new(3.0, 1.0, 3.0), Vector3.new(0, 4.3, 0), baseColor:Lerp(accentColor, 0.25), Enum.Material.Metal)
 		part(Vector3.new(1.2, 1.8, 1.2), Vector3.new(0, 6.2, 0), accentColor, Enum.Material.Neon)
 	elseif shape == "wide" then
 		part(Vector3.new(6.0, 1.6, 4.4), Vector3.new(0, 1.7, 0), baseColor)
+		part(Vector3.new(0.12, 1.0, 2.6), Vector3.new(-3.02, 1.7, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(0.12, 1.0, 2.6), Vector3.new(3.02, 1.7, 0), panelColor, Enum.Material.Metal)
 		part(Vector3.new(1.0, 1.2, 4.6), Vector3.new(-2.6, 0.8, 0), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(1.0, 1.2, 4.6), Vector3.new(2.6, 0.8, 0), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(2.4, 1.2, 2.4), Vector3.new(0, 3.0, 0), baseColor, Enum.Material.Metal)
@@ -279,6 +293,8 @@ local function buildPreviewParts(tower)
 		part(Vector3.new(1.6, 0.6, 1.6), Vector3.new(0, 3.9, 0), accentColor, Enum.Material.Neon)
 	else -- cube
 		part(Vector3.new(4.4, 3.6, 4.4), Vector3.new(0, 2.6, 0), baseColor)
+		part(Vector3.new(0.12, 2.6, 1.6), Vector3.new(-2.22, 2.6, 0), panelColor, Enum.Material.Metal)
+		part(Vector3.new(0.12, 2.6, 1.6), Vector3.new(2.22, 2.6, 0), panelColor, Enum.Material.Metal)
 		part(Vector3.new(2.6, 1.4, 2.6), Vector3.new(0, 5.0, 0), baseColor, Enum.Material.Metal)
 		part(Vector3.new(0.8, 0.8, 3.2), Vector3.new(0, 5.0, -1.9), darkTrim, Enum.Material.Metal)
 		part(Vector3.new(2.2, 1.2, 2.2), Vector3.new(0, 6.0, 0), accentColor, Enum.Material.Neon)

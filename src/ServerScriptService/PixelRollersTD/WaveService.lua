@@ -215,7 +215,7 @@ end
 -- Build one readable pixel enemy: body, head, one neon accent, plus a few class
 -- parts (shoulders, wings, hood, fin), the existing shield bubble, the boss
 -- crown and a billboard health bar. Every part is anchored and non-collidable,
--- so this is pure presentation. Worst case is 9 parts per model: the pool
+-- so this is pure presentation. Worst case is 11 parts per model: the pool
 -- reuses them, nothing is created per spawn.
 local function buildEnemyModel(def)
 	local model = Instance.new("Model")
@@ -238,7 +238,8 @@ local function buildEnemyModel(def)
 		piece.CanCollide = false
 		piece.CanQuery = false
 		piece.CanTouch = false
-		piece.CastShadow = false
+		-- Only the mass casts a shadow, so a pool of enemies stays cheap.
+		piece.CastShadow = (name == "Body" or name == "Head")
 		piece.TopSurface = Enum.SurfaceType.Smooth
 		piece.BottomSurface = Enum.SurfaceType.Smooth
 		piece.Transparency = transparency or 0
@@ -255,11 +256,20 @@ local function buildEnemyModel(def)
 	local headY = size.Y * 0.5 + headSize.Y * 0.5 - 0.15
 	local head = part("Head", headSize, Vector3.new(0, headY, 0), baseColor:Lerp(Color3.new(1, 1, 1), 0.08), bodyMaterial)
 
+	-- A dark face plate under the eye, so the head has a front and the eye
+	-- glow reads as a face instead of a floating strip.
+	part(
+		"Face",
+		Vector3.new(headSize.X * 0.84, headSize.Y * 0.68, 0.12),
+		Vector3.new(0, headY, -headSize.Z * 0.5 - 0.03),
+		baseColor:Lerp(Color3.new(0, 0, 0), 0.38),
+		Enum.Material.Slate
+	)
 	-- The one coloured accent: a neon visor strip on the front of the head.
 	part(
 		"Eye",
 		Vector3.new(headSize.X * 0.74, headSize.Y * 0.26, 0.16),
-		Vector3.new(0, headY, -headSize.Z * 0.5 - 0.02),
+		Vector3.new(0, headY, -headSize.Z * 0.5 - 0.04),
 		accent,
 		Enum.Material.Neon
 	)
@@ -268,6 +278,14 @@ local function buildEnemyModel(def)
 		local shoulderSize = Vector3.new(size.X * 0.30, size.Y * 0.34, size.Z * 0.86)
 		part("ShoulderL", shoulderSize, Vector3.new(-size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
 		part("ShoulderR", shoulderSize, Vector3.new(size.X * 0.55, size.Y * 0.12, 0), baseColor:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal)
+		-- Helmet crest: one shape piece that says "heavy" from far away.
+		part(
+			"Crest",
+			Vector3.new(headSize.X * 0.2, headSize.Y * 0.7, headSize.Z * 0.9),
+			Vector3.new(0, headY + headSize.Y * 0.42, 0.08),
+			accent,
+			Enum.Material.Neon
+		)
 	end
 
 	if class == "juggernaut" then
@@ -340,7 +358,7 @@ local function buildEnemyModel(def)
 		left.CFrame = left.CFrame * CFrame.Angles(0, 0, math.rad(16))
 		right.CFrame = right.CFrame * CFrame.Angles(0, 0, math.rad(-16))
 	else
-		-- Runner: a small speed fin on the back.
+		-- Runner: a speed fin on the back and a thin tail, so it reads at speed.
 		part(
 			"Fin",
 			Vector3.new(0.22, size.Y * 0.5, size.Z * 0.85),
@@ -348,6 +366,14 @@ local function buildEnemyModel(def)
 			accent,
 			Enum.Material.Metal,
 			0.15
+		)
+		part(
+			"Tail",
+			Vector3.new(0.18, 0.18, size.Z * 0.8),
+			Vector3.new(0, -size.Y * 0.1, size.Z * 0.9),
+			accent,
+			Enum.Material.Neon,
+			0.2
 		)
 	end
 

@@ -404,9 +404,11 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
--- --------------------------------------------------------------- lighting tint --
--- Local lighting only: each map gets its own gentle fog and sky colour without
--- touching the server or the other players.
+-- --------------------------------------------------------------- lighting rig --
+-- Local lighting only: each map gets its own key light, fill, fog and air
+-- without touching the server or the other players. The warm key comes from
+-- the low sun (ClockTime) plus the gate and core lights on the board; the cool
+-- fill is the sky ambient; the rim colour is a light on the base pillars.
 local lastThemeMap = nil
 local function applyMapTheme()
 	local snapshot = State.get()
@@ -433,20 +435,38 @@ local function applyMapTheme()
 		local theme = mapData and mapData.theme
 		local mood = theme and theme.mood
 		if theme and mood then
-			-- Each map carries its own mood: light, fog and air. Local only, so
-			-- one player's map never changes another player's sky.
 			Lighting.Brightness = 2
 			Lighting.ClockTime = mood.clock or 14.5
 			Lighting.FogColor = theme.fog or theme.sky or Lighting.FogColor
 			Lighting.FogStart = mood.fogStart or 220
 			Lighting.FogEnd = mood.fogEnd or 900
+			-- Cool fill: sky ambience. Warm key: the low sun plus the board lights.
 			Lighting.Ambient = mood.ambient or Lighting.Ambient
 			Lighting.OutdoorAmbient = mood.outdoorAmbient or Lighting.OutdoorAmbient
+			Lighting.EnvironmentDiffuseScale = 0.5
+			Lighting.EnvironmentSpecularScale = 0.6
+			Lighting.ExposureCompensation = mood.exposure or 0.1
 			local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 			if atmosphere then
 				atmosphere.Color = mood.atmosphereColor or atmosphere.Color
-				atmosphere.Density = mood.atmosphereDensity or atmosphere.Density
-				atmosphere.Haze = mood.atmosphereHaze or atmosphere.Haze
+				atmosphere.Density = mood.atmosphereDensity or 0.3
+				atmosphere.Haze = mood.atmosphereHaze or 1.6
+				atmosphere.Glare = 0.4
+			end
+			-- Bloom only on the light sources: a high threshold keeps it off stone.
+			local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+			if bloom then
+				bloom.Enabled = true
+				bloom.Threshold = mood.bloomThreshold or 0.9
+				bloom.Intensity = mood.bloomIntensity or 0.5
+				bloom.Size = 20
+			end
+			local correction = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+			if correction then
+				correction.Enabled = true
+				correction.Saturation = mood.saturation or 1.1
+				correction.Contrast = mood.contrast or 1.06
+				correction.TintColor = Color3.fromRGB(255, 248, 240)
 			end
 		else
 			Lighting.FogEnd = 4000
@@ -455,7 +475,7 @@ local function applyMapTheme()
 		end
 	end)
 	if not ok then
-		warn("[PixelRollersTD] lighting tint failed: " .. tostring(err))
+		warn("[PixelRollersTD] lighting rig failed: " .. tostring(err))
 	end
 end
 State.on(applyMapTheme)
